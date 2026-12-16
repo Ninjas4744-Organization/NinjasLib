@@ -1,4 +1,4 @@
-package frc.lib.NinjasLib.controllers;
+package first.lib.NinjasLib.controllers;
 
 /**
  * The hardware-facing half of a {@link Controller}: the raw operations needed to drive a single
@@ -19,7 +19,7 @@ public interface ControllerIO {
 
     /**
      * Commands the motor's closed loop to the given position, per the configured
-     * {@link frc.lib.NinjasLib.controllers.constants.ControlConstants.ControlType ControlType}.
+     * {@link first.lib.NinjasLib.controllers.constants.ControlConstants.ControlType ControlType}.
      *
      * @param position the wanted position, in the units defined by the gear ratio/conversion configuration
      */
@@ -27,7 +27,7 @@ public interface ControllerIO {
 
     /**
      * Commands the motor's closed loop to the given velocity, per the configured
-     * {@link frc.lib.NinjasLib.controllers.constants.ControlConstants.ControlType ControlType}.
+     * {@link first.lib.NinjasLib.controllers.constants.ControlConstants.ControlType ControlType}.
      *
      * @param velocity the wanted velocity, in the units defined by the gear ratio/conversion configuration, per second
      */

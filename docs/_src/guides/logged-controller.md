@@ -1,7 +1,7 @@
 # Gamepad Input (LoggedCommandController)
 
 `LoggedCommandController` wraps a PS5 or Xbox gamepad to give you two things WPILib's own
-`CommandPS5Controller`/`CommandXboxController` don't: every button, POV direction, and axis is
+`CommandDualSenseController`/`CommandXboxController` don't: every button, POV direction, and axis is
 automatically logged via `NinjasLogger` each loop, and the PS5/Xbox difference is hidden behind one
 shared API (`cross()`/`circle()`/... map to `A()`/`B()`/... automatically depending on which IO you
 give it).
@@ -34,7 +34,7 @@ Every button/POV direction is exposed as a WPILib `Trigger`, so it binds exactly
 ```java
 driver.cross().onTrue(indexer.changeStateCommand(Indexer.State.INTAKING));
 driver.R1().whileTrue(shooterCommand);
-driver.povUp().onTrue(Commands.runOnce(() -> RobotPose.get().resetGyro(Rotation2d.kZero)));
+driver.povUp().onTrue(Commands.runOnce(() -> RobotPose.get().resetGyro(Rotation2d.ZERO)));
 ```
 
 Face buttons are named both ways (`cross()`/`circle()`/`square()`/`triangle()` and

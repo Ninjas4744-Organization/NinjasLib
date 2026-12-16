@@ -1,10 +1,9 @@
-package frc.lib.NinjasLib.controllers.constants;
+package first.lib.NinjasLib.controllers.constants;
 
 import com.ctre.phoenix6.CANBus;
 import com.ctre.phoenix6.configs.CANcoderConfiguration;
-import frc.lib.NinjasLib.controllers.Controller;
+import org.wpilib.hardware.bus.CANPort;
 
-import java.util.function.BooleanSupplier;
 
 /**
  * Real-hardware configuration for a {@link Controller}: motor IDs/inversion/current limits
@@ -89,8 +88,11 @@ public class RealControllerConstants {
         /** Controller constants for the controllers that follow the main controller in the subsystem. */
         public SimpleControllerConstants[] followers = new SimpleControllerConstants[0];
 
-        /** The name of the canbus the swerve is running on. 'rio' by default if CANivore is not present */
-        public CANBus CANBus = com.ctre.phoenix6.CANBus.roboRIO();
+        /** The CAN bus a CTRE controller is on. The SystemCore's default CAN bus unless a CANivore (or another port) is set */
+        public CANBus CANBus = new CANBus();
+
+        /** The SystemCore CAN port a REV controller is wired to */
+        public CANPort canPort = CANPort.CAN_S0;
 
         /**
          * @param main the main controller's ID/inversion
@@ -143,6 +145,15 @@ public class RealControllerConstants {
          */
         public Base withCANBus(CANBus CANBus) {
             this.CANBus = CANBus;
+            return this;
+        }
+
+        /**
+         * @param canPort the SystemCore CAN port a REV controller is wired to
+         * @return this instance, for chaining
+         */
+        public Base withCANPort(CANPort canPort) {
+            this.canPort = canPort;
             return this;
         }
 
@@ -299,7 +310,7 @@ public class RealControllerConstants {
 
         /**
          * The configuration for one hard limit switch - either a real switch wired to a
-         * {@link edu.wpi.first.wpilibj.DigitalInput}, or a "virtual" one inferred from motor
+         * {@link org.wpilib.hardware.discrete.DigitalInput}, or a "virtual" one inferred from motor
          * stall current. See {@link Controller#getLimit(int)} and {@link Controller#periodic()}.
          */
         public static class HardLimit {

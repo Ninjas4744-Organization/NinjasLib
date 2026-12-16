@@ -1,17 +1,21 @@
-package frc.lib.NinjasLib.controllers;
+package first.lib.NinjasLib.controllers;
 
-import com.ctre.phoenix6.hardware.CANcoder;
-import edu.wpi.first.units.Units;
-import edu.wpi.first.util.struct.Struct;
-import edu.wpi.first.util.struct.StructSerializable;
-import edu.wpi.first.wpilibj.DigitalInput;
-import frc.lib.NinjasLib.controllers.constants.ControlConstants.ControlType;
-import frc.lib.NinjasLib.controllers.constants.ControllerConstants;
-import frc.lib.NinjasLib.controllers.constants.RealControllerConstants;
-import frc.lib.NinjasLib.util.NinjasLogger;
-import frc.robot.Robot;
+
 
 import java.nio.ByteBuffer;
+
+import org.wpilib.hardware.discrete.DigitalInput;
+import org.wpilib.units.Units;
+import org.wpilib.util.struct.Struct;
+import org.wpilib.util.struct.StructSerializable;
+
+import com.ctre.phoenix6.hardware.CANcoder;
+
+import first.lib.NinjasLib.controllers.constants.ControlConstants.ControlType;
+import first.lib.NinjasLib.controllers.constants.ControllerConstants;
+import first.lib.NinjasLib.controllers.constants.RealControllerConstants;
+import first.lib.NinjasLib.util.NinjasLogger;
+import first.robot.Robot;
 
 /**
  * A Ninjas motor controller wrapper: a hardware-agnostic API for driving a single motor
@@ -20,8 +24,12 @@ import java.nio.ByteBuffer;
  * owns the state and logic shared by every motor - the {@link ControlState}, the goal, limit
  * debouncing and limit triggers, the CANcoder, and logging - and delegates the actual hardware
  * access to a {@link ControllerIO}: {@link SparkMaxIO} (REV SparkMax), {@link TalonFXIO} (CTRE
- * TalonFX), {@link TalonSRXIO} (CTRE TalonSRX), {@link VictorSPXIO} (CTRE VictorSPX), or
- * {@link SimulatedIO} which runs entirely in software. Subsystems should generally obtain an
+ * TalonFX), {@code TalonSRXIO} (CTRE TalonSRX), {@code VictorSPXIO} (CTRE VictorSPX), or
+ * {@link SimulatedIO} which runs entirely in software.
+ * <p>
+ * 2027 note: TalonSRX and VictorSPX use CTRE Phoenix 5, which has no WPILib 2027 build yet, so
+ * {@code TalonSRXIO}/{@code VictorSPXIO} are excluded from the build in {@code build.gradle}. Once a
+ * 2027 Phoenix 5 vendordep exists, add it and delete the exclude block; nothing else needs to change. Subsystems should generally obtain an
  * instance through {@link #createController(ControllerType, ControllerConstants)} rather than
  * constructing one directly, so the same subsystem code works both on the real robot and in
  * simulation.
@@ -90,7 +98,7 @@ public class Controller {
         }
 
         if (constants.canCoder.enable && constants.canCoder.mode == RealControllerConstants.CANCoder.CANCoderMode.Normal) {
-            CANCoder = new CANcoder(constants.canCoder.id);
+            CANCoder = new CANcoder(constants.canCoder.id, constants.base.CANBus);
             CANCoder.getConfigurator().apply(constants.canCoder.config);
         }
     }
@@ -458,8 +466,8 @@ public class Controller {
         if (Robot.isReal()) {
             io = switch (type) {
                 case SparkMax -> new SparkMaxIO(constants.real);
-                case TalonSRX -> new TalonSRXIO(constants.real);
-                case VictorSPX -> new VictorSPXIO(constants.real);
+                case TalonSRX -> createPhoenix5IO("first.lib.NinjasLib.controllers.TalonSRXIO", constants.real);
+                case VictorSPX -> createPhoenix5IO("first.lib.NinjasLib.controllers.VictorSPXIO", constants.real);
                 default -> new TalonFXIO(constants.real);
             };
         } else {
@@ -467,6 +475,26 @@ public class Controller {
         }
 
         return new Controller(constants.real, io);
+    }
+
+    /**
+     * Builds a Phoenix 5 IO by name, since those classes are only in the build when a Phoenix 5
+     * vendordep is installed (see the class docs).
+     */
+    private static ControllerIO createPhoenix5IO(String className, RealControllerConstants constants) {
+        Class<?> ioClass;
+        try {
+            ioClass = Class.forName(className);
+        } catch (ClassNotFoundException e) {
+            throw new UnsupportedOperationException(
+                "TalonSRX/VictorSPX need CTRE Phoenix 5, which isn't in this build (no WPILib 2027 version yet).", e);
+        }
+
+        try {
+            return (ControllerIO) ioClass.getConstructor(RealControllerConstants.class).newInstance(constants);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Failed to create " + className, e);
+        }
     }
 
     /**
@@ -540,7 +568,7 @@ public class Controller {
         public double AbsolutePosition;
         /** The {@link Controller.ControlState} the controller was in, as a string. */
         public String ControlState = "";
-        /** The configured {@link frc.lib.NinjasLib.controllers.constants.ControlConstants.ControlType}, as a string, or {@code "N/A"} if none. */
+        /** The configured {@link first.lib.NinjasLib.controllers.constants.ControlConstants.ControlType}, as a string, or {@code "N/A"} if none. */
         public String ControlType = "";
 
         /**
@@ -611,19 +639,19 @@ public class Controller {
             @Override
             public int getSize() {
                 int size = 0;
-                size += kSizeDouble; // Position
-                size += kSizeDouble; // Velocity
-                size += kSizeDouble; // Acceleration
-                size += kSizeDouble; // Output
-                size += kSizeDouble; // SupplyCurrent
-                size += kSizeDouble; // StatorCurrent
-                size += kSizeDouble; // Goal
-                size += kSizeBool; // AtPositionGoal
-                size += kSizeBool; // AtVelocityGoal
-                size += kSizeBool; // LimitSwitch
-                size += 5 * kSizeBool; // LimitSwitches (Only 5)
-                size += 5 * kSizeBool; // LimitSwitchHolds (Only 5)
-                size += kSizeDouble; // AbsolutePosition
+                size += DOUBLE_SIZE; // Position
+                size += DOUBLE_SIZE; // Velocity
+                size += DOUBLE_SIZE; // Acceleration
+                size += DOUBLE_SIZE; // Output
+                size += DOUBLE_SIZE; // SupplyCurrent
+                size += DOUBLE_SIZE; // StatorCurrent
+                size += DOUBLE_SIZE; // Goal
+                size += BOOL_SIZE; // AtPositionGoal
+                size += BOOL_SIZE; // AtVelocityGoal
+                size += BOOL_SIZE; // LimitSwitch
+                size += 5 * BOOL_SIZE; // LimitSwitches (Only 5)
+                size += 5 * BOOL_SIZE; // LimitSwitchHolds (Only 5)
+                size += DOUBLE_SIZE; // AbsolutePosition
                 size += 30; // ControlState (30 chars)
                 size += 30; // ControlType (30 chars)
                 return size;

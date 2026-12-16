@@ -1,8 +1,8 @@
-package frc.lib.NinjasLib.controllers;
+package first.lib.NinjasLib.controllers;
 
 import com.ctre.phoenix.motorcontrol.TalonSRXControlMode;
 import com.ctre.phoenix.motorcontrol.can.TalonSRX;
-import frc.lib.NinjasLib.controllers.constants.RealControllerConstants;
+import first.lib.NinjasLib.controllers.constants.RealControllerConstants;
 
 /**
  * {@link ControllerIO} implementation that wraps a CTRE TalonSRX motor controller via the legacy

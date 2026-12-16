@@ -1,6 +1,6 @@
-package frc.lib.NinjasLib.swerve.constants;
+package first.lib.NinjasLib.swerve.constants;
 
-import frc.lib.NinjasLib.controllers.constants.ControlConstants;
+import first.lib.NinjasLib.controllers.constants.ControlConstants;
 
 /**
  * Configuration for a higher-level swerve auto-driving controller (e.g. drive-to-pose), layering PID

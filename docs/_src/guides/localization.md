@@ -45,7 +45,7 @@ RobotPose.get().getDistance(targetPose);      // meters, robot to target
 RobotPose.get().getTransform(targetPose);     // dx, dy, dtheta, field-relative
 RobotPose.get().getRotation();                // current field-relative heading
 RobotPose.get().setRobotPose(knownPose);      // e.g. at auto start, from a known starting position
-RobotPose.get().resetGyro(Rotation2d.kZero);  // re-zero heading in place, keeping current translation
+RobotPose.get().resetGyro(Rotation2d.ZERO);  // re-zero heading in place, keeping current translation
 ```
 
 ## `Vision`
@@ -55,7 +55,7 @@ loop:
 
 ```java
 public static final VisionConstants kVision = new VisionConstants()
-    .withFieldLayoutGetter(ignoredTags -> Optional.of(AprilTagFieldLayout.loadField(AprilTagFields.k2025Reefscape)))
+    .withFieldLayoutGetter(ignoredTags -> Optional.of(Field.loadField(Fields.FRC_2026_REBUILT_WELDED)))
     .withRobotPoseSupplier(() -> RobotPose.get().getRobotPose())
     .withPhotonVision("FrontCam", new Transform3d(/* robot-to-camera offset */))
     .withLimelight("limelight-back");
@@ -66,7 +66,9 @@ Vision.setInstance(new Vision(kVision));
 If `cameras`, `fieldLayoutGetter`, or `robotPoseSupplier` is missing, `Vision` disables itself
 entirely rather than partially starting — every accessor then returns a harmless default and
 `periodic()` is a no-op, so a robot that hasn't wired up vision yet doesn't need special-casing
-elsewhere. In simulation, `Vision` also builds a `VisionSystemSim` seeded from `fieldLayoutGetter` and
+elsewhere. (PhotonVision cameras need a 2027 PhotonLib build; until one exists they are skipped with
+a logged warning, and the rest of this paragraph applies once they're re-enabled.) In simulation,
+`Vision` also builds a `VisionSystemSim` seeded from `fieldLayoutGetter` and
 advances it from `robotPoseSupplier` each loop, so simulated cameras see AprilTags consistent with the
 robot's simulated pose.
 
@@ -83,7 +85,7 @@ The usual pattern is: read each camera's output from `Vision`, then hand it to `
 
 ```java
 for (VisionOutput output : Vision.get().getVisionOutputs()) {
-    RobotPose.get().addVisionUpdate(output, Timer.getFPGATimestamp());
+    RobotPose.get().addVisionUpdate(output, Timer.getTimestamp());
 }
 ```
 
@@ -129,6 +131,6 @@ public void robotPeriodic() {
     Vision.get().periodic();  // polls cameras
 
     for (VisionOutput output : Vision.get().getVisionOutputs())
-        RobotPose.get().addVisionUpdate(output, Timer.getFPGATimestamp());
+        RobotPose.get().addVisionUpdate(output, Timer.getTimestamp());
 }
 ```

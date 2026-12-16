@@ -1,6 +1,6 @@
 # קלט משלט (LoggedCommandController)
 
-`LoggedCommandController` עוטף שלט PS5 או Xbox ונותן שני דברים ש-`CommandPS5Controller`/
+`LoggedCommandController` עוטף שלט PS5 או Xbox ונותן שני דברים ש-`CommandDualSenseController`/
 `CommandXboxController` של WPILib לא נותנים: כל כפתור, כיוון POV, וציר מתועדים אוטומטית דרך
 `NinjasLogger` בכל לולאה, וההבדל בין PS5 ל-Xbox מוסתר מאחורי API משותף אחד (`cross()`/`circle()`/...
 ממופים אוטומטית ל-`A()`/`B()`/... תלוי לאיזה IO נתתם לו).
@@ -33,7 +33,7 @@ public void robotPeriodic() {
 ```java
 driver.cross().onTrue(indexer.changeStateCommand(Indexer.State.INTAKING));
 driver.R1().whileTrue(shooterCommand);
-driver.povUp().onTrue(Commands.runOnce(() -> RobotPose.get().resetGyro(Rotation2d.kZero)));
+driver.povUp().onTrue(Commands.runOnce(() -> RobotPose.get().resetGyro(Rotation2d.ZERO)));
 ```
 
 כפתורי הפנים מכונים בשתי הצורות (`cross()`/`circle()`/`square()`/`triangle()` וגם

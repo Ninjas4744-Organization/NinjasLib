@@ -1,13 +1,13 @@
-package frc.lib.NinjasLib.controllers.constants;
+package first.lib.NinjasLib.controllers.constants;
 
-import edu.wpi.first.math.system.plant.DCMotor;
-import edu.wpi.first.wpilibj.simulation.ElevatorSim;
-import edu.wpi.first.wpilibj.simulation.LinearSystemSim;
 
 import java.util.function.Supplier;
 
+import org.wpilib.math.system.DCMotor;
+import org.wpilib.simulation.ElevatorSim;
+
 /**
- * Top-level configuration for a {@link frc.lib.NinjasLib.controllers.Controller}: bundles the
+ * Top-level configuration for a {@link first.lib.NinjasLib.controllers.Controller}: bundles the
  * real-hardware settings ({@link #real}) used on the robot with the simulated mechanism
  * ({@link #simSystem}) used when running in simulation, so one constants object can build either
  * kind of controller via {@code Controller.createController}.
@@ -20,7 +20,7 @@ public class ControllerConstants implements Cloneable {
 	 * Supplier for the simulated system. Can be any LinearSystemSim subclass -
 	 * ElevatorSim, SingleJointedArmSim, DCMotorSim, FlywheelSim, or a custom one.
 	 */
-	public Supplier<LinearSystemSim<?, ?, ?>> simSystem =
+	public Supplier<org.wpilib.simulation.LinearSystemSim<?, ?, ?>> simSystem =
 		() -> new ElevatorSim(DCMotor.getKrakenX60Foc(2), real.control.gearRatio, 10, 0.03, 0, 1, true, 0);
 
 	/**
@@ -72,7 +72,7 @@ public class ControllerConstants implements Cloneable {
 	 * @param simSystem the simulated mechanism supplier to use in place of {@link #simSystem}
 	 * @return this instance, for chaining
 	 */
-	public ControllerConstants withSim(Supplier<LinearSystemSim<?, ?, ?>> simSystem) {
+	public ControllerConstants withSim(Supplier<org.wpilib.simulation.LinearSystemSim<?, ?, ?>> simSystem) {
 		this.simSystem = simSystem;
 		return this;
 	}
@@ -107,6 +107,7 @@ public class ControllerConstants implements Cloneable {
 		clone.real.base.statorCurrentLimit = this.real.base.statorCurrentLimit;
 		clone.real.base.supplyCurrentLimit = this.real.base.supplyCurrentLimit;
 		clone.real.base.CANBus = this.real.base.CANBus;
+		clone.real.base.canPort = this.real.base.canPort;
 
 		clone.real.control.gearRatio = this.real.control.gearRatio;
 		clone.real.control.conversionFactor = this.real.control.conversionFactor;

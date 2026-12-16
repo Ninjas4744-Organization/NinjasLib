@@ -1,9 +1,9 @@
-package frc.lib.NinjasLib.localization.vision;
+package first.lib.NinjasLib.localization.vision;
 
-import edu.wpi.first.apriltag.AprilTag;
-import edu.wpi.first.math.geometry.Pose3d;
-import edu.wpi.first.math.geometry.Transform3d;
-import frc.lib.NinjasLib.util.NinjasLogger;
+import org.wpilib.fields.FieldTag;
+import org.wpilib.math.geometry.Pose3d;
+import org.wpilib.math.geometry.Transform3d;
+import first.lib.NinjasLib.util.NinjasLogger;
 import org.photonvision.EstimatedRobotPose;
 import org.photonvision.PhotonCamera;
 import org.photonvision.PhotonPoseEstimator;
@@ -25,7 +25,7 @@ public class PhotonVisionCameraIO implements VisionCameraIO {
     private boolean disconnected = false;
     private final List<Integer> ignoredTags;
     private final VisionConstants constants;
-    private Map<Integer, AprilTag> tags;
+    private Map<Integer, FieldTag> tags;
     private String cameraName;
 
     /**
@@ -116,7 +116,7 @@ public class PhotonVisionCameraIO implements VisionCameraIO {
         output.cameraToTargetsTransforms = new Transform3d[targets.size()];
         for (int i = 0; i < targets.size(); i++) {
             output.targetsIds[i] = targets.get(i).getFiducialId();
-            output.targetsPoses[i] = tags.get(targets.get(i).getFiducialId()).pose;
+            output.targetsPoses[i] = tags.get(targets.get(i).getFiducialId()).getPose();
             output.cameraToTargetsTransforms[i] = targets.get(i).getBestCameraToTarget();
 
             double distance = targets.get(i).getBestCameraToTarget().getTranslation().getNorm();
@@ -125,14 +125,14 @@ public class PhotonVisionCameraIO implements VisionCameraIO {
             if (distance < output.closestTargetDist) {
                 output.closestTargetDist = distance;
                 output.closestTargetId = targets.get(i).getFiducialId();
-                output.closestTargetPose = tags.get(targets.get(i).getFiducialId()).pose;
+                output.closestTargetPose = tags.get(targets.get(i).getFiducialId()).getPose();
                 output.cameraToClosestTargetTransform = targets.get(i).getBestCameraToTarget();
             }
 
             if (distance > output.farthestTargetDist)
                 output.farthestTargetDist = distance;
 
-            if (ambiguity < output.ambiguity)
+            if (ambiguity > output.ambiguity)
                 output.ambiguity = ambiguity;
         }
     }
@@ -163,7 +163,7 @@ public class PhotonVisionCameraIO implements VisionCameraIO {
 
     private void fillTagsMap() {
         tags = new HashMap<>();
-        for (AprilTag tag : constants.fieldLayoutGetter.getFieldLayout(ignoredTags).get().getTags())
-            tags.put(tag.ID, tag);
+        for (FieldTag tag : constants.fieldLayoutGetter.getFieldLayout(ignoredTags).get().getTags())
+            tags.put(tag.getID(), tag);
     }
 }

@@ -1,17 +1,18 @@
-package frc.lib.NinjasLib.commands;
+package first.lib.NinjasLib.commands;
 
-import edu.wpi.first.wpilibj2.command.Command;
-import edu.wpi.first.wpilibj2.command.CommandScheduler;
-import edu.wpi.first.wpilibj2.command.Commands;
 
 import java.util.function.Supplier;
+
+import org.wpilib.command2.Command;
+import org.wpilib.command2.CommandScheduler;
+import org.wpilib.command2.Commands;
 
 /**
  * Holds a single "background task" slot: at most one {@link Command} runs through this object at
  * a time, and assigning a new task automatically cancels whatever was previously running in that
  * slot. This is not itself a {@link Command} - it's a small piece of state meant to be driven from
  * elsewhere (e.g. {@code periodic()} or a state machine) to manage a task whose lifetime spans
- * multiple state changes, such as {@link frc.lib.NinjasLib.statemachine.StateMachineBase}'s
+ * multiple state changes, such as {@link first.lib.NinjasLib.statemachine.StateMachineBase}'s
  * per-state command.
  */
 public class BackgroundCommand {

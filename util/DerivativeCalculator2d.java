@@ -1,7 +1,8 @@
-package frc.lib.NinjasLib.util;
-import edu.wpi.first.math.filter.LinearFilter;
-import edu.wpi.first.math.geometry.Translation2d;
-import edu.wpi.first.wpilibj.Timer;
+package first.lib.NinjasLib.util;
+
+import org.wpilib.math.filter.LinearFilter;
+import org.wpilib.math.geometry.Translation2d;
+import org.wpilib.system.Timer;
 
 /**
  * Computes a smoothed time-derivative (velocity) of a {@link Translation2d} value sampled over
@@ -36,7 +37,7 @@ public class DerivativeCalculator2d {
      * @return The smoothed rate of change of the value, per second.
      */
     public Translation2d calculate(Translation2d currentValue) {
-        double currentTime = Timer.getFPGATimestamp();
+        double currentTime = Timer.getTimestamp();
 
         if (!initialized) {
             lastValue = currentValue;

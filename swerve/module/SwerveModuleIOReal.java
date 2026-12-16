@@ -1,19 +1,19 @@
-package frc.lib.NinjasLib.swerve.module;
+package first.lib.NinjasLib.swerve.module;
 
 import com.ctre.phoenix6.configs.CANcoderConfiguration;
 import com.ctre.phoenix6.hardware.CANcoder;
 import com.ctre.phoenix6.signals.SensorDirectionValue;
-import edu.wpi.first.math.MathUtil;
-import edu.wpi.first.math.geometry.Rotation2d;
-import edu.wpi.first.math.kinematics.SwerveModulePosition;
-import edu.wpi.first.math.kinematics.SwerveModuleState;
-import frc.lib.NinjasLib.controllers.Controller;
-import frc.lib.NinjasLib.controllers.TalonFXIO;
-import frc.lib.NinjasLib.controllers.constants.ControllerConstants;
-import frc.lib.NinjasLib.localization.OdometryThread;
-import frc.lib.NinjasLib.swerve.SwerveUtils;
-import frc.lib.NinjasLib.swerve.constants.SwerveConstants;
-import frc.lib.NinjasLib.swerve.constants.SwerveModuleConstants;
+import org.wpilib.math.util.MathUtil;
+import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.kinematics.SwerveModulePosition;
+import org.wpilib.math.kinematics.SwerveModuleVelocity;
+import first.lib.NinjasLib.controllers.Controller;
+import first.lib.NinjasLib.controllers.TalonFXIO;
+import first.lib.NinjasLib.controllers.constants.ControllerConstants;
+import first.lib.NinjasLib.localization.OdometryThread;
+import first.lib.NinjasLib.swerve.SwerveUtils;
+import first.lib.NinjasLib.swerve.constants.SwerveConstants;
+import first.lib.NinjasLib.swerve.constants.SwerveModuleConstants;
 
 import java.util.Queue;
 
@@ -31,7 +31,7 @@ public class SwerveModuleIOReal implements SwerveModuleIO {
 
     private Rotation2d lastAngle;
     private final CANcoder canCoder;
-    private SwerveModuleState desiredState = new SwerveModuleState();
+    private SwerveModuleVelocity desiredState = new SwerveModuleVelocity();
 
     private final boolean isTalonFX;
     private Queue<Double> positionQueue;
@@ -62,13 +62,10 @@ public class SwerveModuleIOReal implements SwerveModuleIO {
         steerMotorConstants.real.base.main.id = constants.steerMotorID;
         steerMotorConstants.real.base.main.inverted = constants.steerMotorInverted;
 
-        if(swerveConstants.special.CANBus.getName().equals("rio"))
-            canCoder = new CANcoder(constants.canCoderID);
-        else {
-            canCoder = new CANcoder(constants.canCoderID, swerveConstants.special.CANBus);
-            driveMotorConstants.real.base.CANBus = swerveConstants.special.CANBus;
-            steerMotorConstants.real.base.CANBus = swerveConstants.special.CANBus;
-        }
+        // 2027: every Phoenix 6 device takes an explicit CANBus (there is no roboRIO default bus on SystemCore).
+        canCoder = new CANcoder(constants.canCoderID, swerveConstants.special.CANBus);
+        driveMotorConstants.real.base.CANBus = swerveConstants.special.CANBus;
+        steerMotorConstants.real.base.CANBus = swerveConstants.special.CANBus;
         canCoder.getConfigurator().apply(
             new CANcoderConfiguration().MagnetSensor
                 .withSensorDirection(constants.invertCANCoder ? SensorDirectionValue.Clockwise_Positive : SensorDirectionValue.CounterClockwise_Positive)
@@ -90,21 +87,21 @@ public class SwerveModuleIOReal implements SwerveModuleIO {
 
     /** {@inheritDoc} */
     @Override
-    public void setDesiredState(SwerveModuleState desiredState, boolean isOpenLoop, boolean preventJittering) {
+    public void setDesiredState(SwerveModuleVelocity desiredState, boolean isOpenLoop, boolean preventJittering) {
         desiredState = SwerveUtils.optimizeModuleState(desiredState, Rotation2d.fromRadians(steerMotor.getPosition()));
         this.desiredState = desiredState;
 
         //Drive
         if (isOpenLoop)
-            driveMotor.setPercent(desiredState.speedMetersPerSecond / swerveConstants.speeds.maxSpeed);
+            driveMotor.setPercent(desiredState.velocity / swerveConstants.speeds.maxSpeed);
         else
-            driveMotor.setVelocity(desiredState.speedMetersPerSecond);
+            driveMotor.setVelocity(desiredState.velocity);
 
         //Angle
         Rotation2d angle = desiredState.angle;
         if (preventJittering) {
             // Prevent rotating module if speed is less than 1%. Prevents jittering.
-            angle = (Math.abs(desiredState.speedMetersPerSecond) <= (swerveConstants.speeds.maxSpeed * swerveConstants.modules.jitterPreventionPercent)) ? lastAngle : desiredState.angle;
+            angle = (Math.abs(desiredState.velocity) <= (swerveConstants.speeds.maxSpeed * swerveConstants.modules.jitterPreventionPercent)) ? lastAngle : desiredState.angle;
         }
         //Prevent jumping from -180 to 180
         double errorBound = (Math.PI - -Math.PI) / 2.0;
@@ -141,7 +138,7 @@ public class SwerveModuleIOReal implements SwerveModuleIO {
         SwerveModuleIOInputs inputs = new  SwerveModuleIOInputs();
 
         inputs.moduleNumber = moduleNumber;
-        inputs.state = new SwerveModuleState(driveMotor.getVelocity(), Rotation2d.fromRadians(steerMotor.getPosition()));
+        inputs.state = new SwerveModuleVelocity(driveMotor.getVelocity(), Rotation2d.fromRadians(steerMotor.getPosition()));
         inputs.desiredState = desiredState;
         inputs.position = new SwerveModulePosition(driveMotor.getPosition(), Rotation2d.fromRadians(steerMotor.getPosition()));
         if (absolutePositionUpdateCounter++ >= ABSOLUTE_POSITION_UPDATE_PERIOD) {

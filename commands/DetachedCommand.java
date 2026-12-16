@@ -1,9 +1,9 @@
-package frc.lib.NinjasLib.commands;
+package first.lib.NinjasLib.commands;
 
-import edu.wpi.first.wpilibj2.command.Command;
-import edu.wpi.first.wpilibj2.command.CommandScheduler;
-import edu.wpi.first.wpilibj2.command.InstantCommand;
-import edu.wpi.first.wpilibj2.command.Subsystem;
+import org.wpilib.command2.Command;
+import org.wpilib.command2.CommandScheduler;
+import org.wpilib.command2.InstantCommand;
+import org.wpilib.command2.Subsystem;
 
 /**
  * An {@link InstantCommand} that hands {@code command} off to the {@link CommandScheduler} as its
@@ -13,7 +13,7 @@ import edu.wpi.first.wpilibj2.command.Subsystem;
  * lifecycle of whatever scheduled this - for example, kicking off a long-running command from
  * inside a sequential group without the group waiting for it or cancelling it when the group ends.
  */
-public class DetachedCommand extends InstantCommand {
+public class DetachedCommand extends org.wpilib.command2.InstantCommand {
     /**
      * @param command The command to schedule independently when this command runs.
      * @param requirements The subsystems this instant command itself requires (not necessarily the

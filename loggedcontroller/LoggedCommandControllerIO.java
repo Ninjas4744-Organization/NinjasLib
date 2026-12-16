@@ -1,15 +1,10 @@
-package frc.lib.NinjasLib.loggedcontroller;
-
-import edu.wpi.first.util.struct.Struct;
-import edu.wpi.first.util.struct.StructSerializable;
-
-import java.nio.ByteBuffer;
+package first.lib.NinjasLib.loggedcontroller;
 
 /**
  * Hardware-agnostic IO interface for a game controller (PS5 or Xbox gamepad). Implementations
  * poll the underlying controller hardware once per loop and return the raw button, POV, and axis
  * states as a {@link LoggedCommandControllerIOInputs}, which {@link LoggedCommandController} then
- * logs via AdvantageKit and exposes as {@link edu.wpi.first.wpilibj2.command.button.Trigger}s.
+ * logs via AdvantageKit and exposes as {@link org.wpilib.command2.button.Trigger}s.
  * See {@link LoggedCommandControllerIOPS5} and {@link LoggedCommandControllerIOXbox} for the
  * concrete, controller-specific implementations.
  */
@@ -43,13 +38,13 @@ public interface LoggedCommandControllerIO {
         public boolean Y;
 
         // D-Pad (POV)
-        /** {@code true} when the D-Pad (POV) is pressed up (POV angle 0&deg;). */
+        /** {@code true} while the D-Pad up button is pressed (diagonals count for both directions). */
         public boolean povUp;
-        /** {@code true} when the D-Pad (POV) is pressed down (POV angle 180&deg;). */
+        /** {@code true} while the D-Pad down button is pressed (diagonals count for both directions). */
         public boolean povDown;
-        /** {@code true} when the D-Pad (POV) is pressed left (POV angle 270&deg;). */
+        /** {@code true} while the D-Pad left button is pressed (diagonals count for both directions). */
         public boolean povLeft;
-        /** {@code true} when the D-Pad (POV) is pressed right (POV angle 90&deg;). */
+        /** {@code true} while the D-Pad right button is pressed (diagonals count for both directions). */
         public boolean povRight;
 
         // Stick buttons

@@ -1,18 +1,19 @@
-package frc.lib.NinjasLib.controllers;
+package first.lib.NinjasLib.controllers;
 
-import edu.wpi.first.math.controller.PIDController;
-import edu.wpi.first.math.controller.ProfiledPIDController;
-import edu.wpi.first.math.trajectory.TrapezoidProfile;
-import edu.wpi.first.wpilibj.simulation.DCMotorSim;
-import edu.wpi.first.wpilibj.simulation.ElevatorSim;
-import edu.wpi.first.wpilibj.simulation.FlywheelSim;
-import edu.wpi.first.wpilibj.simulation.LinearSystemSim;
-import edu.wpi.first.wpilibj.simulation.SingleJointedArmSim;
-import frc.lib.NinjasLib.util.NinjasLogger;
-import frc.lib.NinjasLib.util.DerivativeCalculator;
-import frc.lib.NinjasLib.controllers.Controller.ControlState;
-import frc.lib.NinjasLib.controllers.constants.ControllerConstants;
-import frc.lib.NinjasLib.controllers.constants.RealControllerConstants;
+import org.wpilib.math.controller.PIDController;
+import org.wpilib.math.controller.ProfiledPIDController;
+import org.wpilib.math.trajectory.TrapezoidProfile;
+import org.wpilib.simulation.DCMotorSim;
+import org.wpilib.simulation.ElevatorSim;
+import org.wpilib.simulation.FlywheelSim;
+import org.wpilib.simulation.LinearSystemSim;
+import org.wpilib.simulation.SingleJointedArmSim;
+
+import first.lib.NinjasLib.controllers.Controller.ControlState;
+import first.lib.NinjasLib.controllers.constants.ControllerConstants;
+import first.lib.NinjasLib.controllers.constants.RealControllerConstants;
+import first.lib.NinjasLib.util.DerivativeCalculator;
+import first.lib.NinjasLib.util.NinjasLogger;
 
 /**
  * A {@link ControllerIO} implementation for simulation: instead of talking to real motor hardware,
@@ -117,7 +118,7 @@ public class SimulatedIO implements ControllerIO {
     /**
      * Sets the goal for both the software profiled and unprofiled PID controllers; which one
      * actually drives the sim is chosen in {@link #periodic(ControlState, double)} based on the configured
-     * {@link frc.lib.NinjasLib.controllers.constants.ControlConstants.ControlType ControlType}.
+     * {@link first.lib.NinjasLib.controllers.constants.ControlConstants.ControlType ControlType}.
      *
      * @param position the wanted position
      */
@@ -130,7 +131,7 @@ public class SimulatedIO implements ControllerIO {
     /**
      * Sets the goal for both the software profiled and unprofiled PID controllers; which one
      * actually drives the sim is chosen in {@link #periodic(ControlState, double)} based on the configured
-     * {@link frc.lib.NinjasLib.controllers.constants.ControlConstants.ControlType ControlType}.
+     * {@link first.lib.NinjasLib.controllers.constants.ControlConstants.ControlType ControlType}.
      *
      * @param velocity the wanted velocity
      */
@@ -170,7 +171,7 @@ public class SimulatedIO implements ControllerIO {
             return 0;
 
         if (simType == SimType.FLYWHEEL)
-            return ((FlywheelSim) sim).getAngularVelocityRadPerSec();
+            return ((FlywheelSim) sim).getAngularVelocity();
 
         return sim.getOutput(1);
     }
@@ -201,10 +202,10 @@ public class SimulatedIO implements ControllerIO {
 
     private double getCurrentDrawAmps() {
         return switch (simType) {
-            case ELEVATOR -> ((ElevatorSim) sim).getCurrentDrawAmps();
-            case ARM -> ((SingleJointedArmSim) sim).getCurrentDrawAmps();
-            case DC_MOTOR -> ((DCMotorSim) sim).getCurrentDrawAmps();
-            case FLYWHEEL -> ((FlywheelSim) sim).getCurrentDrawAmps();
+            case ELEVATOR -> ((ElevatorSim) sim).getCurrentDraw();
+            case ARM -> ((SingleJointedArmSim) sim).getCurrentDraw();
+            case DC_MOTOR -> ((DCMotorSim) sim).getCurrentDraw();
+            case FLYWHEEL -> ((FlywheelSim) sim).getCurrentDraw();
             case UNKNOWN -> 0;
         };
     }
@@ -231,7 +232,7 @@ public class SimulatedIO implements ControllerIO {
      * controller firmware running its closed loop, this method performs that role in software -
      * computing an input voltage from the profiled PID controller, plain PID controller, or
      * trapezoid profile depending on the configured
-     * {@link frc.lib.NinjasLib.controllers.constants.ControlConstants.ControlType ControlType},
+     * {@link first.lib.NinjasLib.controllers.constants.ControlConstants.ControlType ControlType},
      * applying it, clamping the mechanism to its configured soft limits, updating the
      * acceleration estimate, and stepping the underlying {@link LinearSystemSim}. Call this from
      * the owning subsystem's {@code simulationPeriodic()} (via {@link Controller#periodic()}).

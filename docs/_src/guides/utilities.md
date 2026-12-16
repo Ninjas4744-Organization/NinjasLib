@@ -38,15 +38,15 @@ that moment):
 
 ```java
 // Once, during setup (after PathPlanner's own AutoBuilder.configure(...) has been called):
-SendableChooser<String> autoChooser = NinjasAutoBuilder.buildAutoChooser("MyDefaultAuto");
-SmartDashboard.putData("Auto Chooser", autoChooser);
+Selectable<String> autoChooser = NinjasAutoBuilder.buildAutoChooser("MyDefaultAuto");
+Tunables.publish("Auto Chooser", autoChooser);
 
 // In autonomousInit():
 String chosenAuto = autoChooser.getSelected();
 if (!chosenAuto.isEmpty()) {
-    boolean shouldMirror = RobotPose.getAlliance().orElse(Alliance.Blue) == Alliance.Red;
+    boolean shouldMirror = RobotPose.getAlliance().orElse(Alliance.BLUE) == Alliance.RED;
     PathPlannerAuto auto = NinjasAutoBuilder.buildAuto(chosenAuto, shouldMirror);
-    auto.schedule();
+    CommandScheduler.getInstance().schedule(auto);
 }
 ```
 

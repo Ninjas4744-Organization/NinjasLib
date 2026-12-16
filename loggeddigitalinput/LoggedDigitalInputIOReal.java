@@ -1,6 +1,6 @@
-package frc.lib.NinjasLib.loggeddigitalinput;
+package first.lib.NinjasLib.loggeddigitalinput;
 
-import edu.wpi.first.wpilibj.DigitalInput;
+import org.wpilib.hardware.discrete.DigitalInput;
 
 /**
  * {@link LoggedDigitalInputIO} implementation for a real robot, backed by a physical

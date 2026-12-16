@@ -1,18 +1,19 @@
-package frc.lib.NinjasLib.localization.vision;
+package first.lib.NinjasLib.localization.vision;
 
-import edu.wpi.first.math.geometry.Pose2d;
-import edu.wpi.first.math.geometry.Pose3d;
-import edu.wpi.first.math.geometry.Rotation3d;
-import edu.wpi.first.math.geometry.Transform3d;
-import edu.wpi.first.util.struct.Struct;
-import edu.wpi.first.util.struct.StructSerializable;
 
 import java.nio.ByteBuffer;
+
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Pose3d;
+import org.wpilib.math.geometry.Rotation3d;
+import org.wpilib.math.geometry.Transform3d;
+import org.wpilib.util.struct.Struct;
+import org.wpilib.util.struct.StructSerializable;
 
 /**
  * A single pose estimate and its supporting AprilTag detections, produced by one call to
  * {@link VisionCameraIO#update()}. This is the common data type all camera IO implementations
- * ({@link LimelightVisionCameraIO}, {@link PhotonVisionCameraIO}, {@link PhotonVisionSimCameraIO})
+ * ({@link LimelightVisionCameraIO}, {@code PhotonVisionCameraIO}, {@code PhotonVisionSimCameraIO})
  * report through, and what {@link Vision} consumes and republishes to NetworkTables.
  * <p>
  * Implements {@link StructSerializable} via the nested {@link VisionOutputStruct} so instances can
@@ -63,7 +64,7 @@ public class VisionOutput implements StructSerializable {
 
 	/**
 	 * The pose ambiguity of the detected target(s); lower is more confident. Only meaningfully
-	 * populated by {@link PhotonVisionCameraIO} - {@link LimelightVisionCameraIO} always reports 0.
+	 * populated by {@code PhotonVisionCameraIO} - {@link LimelightVisionCameraIO} always reports 0.
 	 */
 	public double ambiguity = 0;
 
@@ -118,19 +119,19 @@ public class VisionOutput implements StructSerializable {
 			int size = 0;
 			size += Pose2d.struct.getSize(); // robotPose
 			size += Pose2d.struct.getSize(); // robotPoseMegaTag1
-			size += kSizeDouble; // timestamp
-			size += kSizeDouble; // latency
-			size += kSizeDouble; // closestTargetId (was int)
+			size += DOUBLE_SIZE; // timestamp
+			size += DOUBLE_SIZE; // latency
+			size += DOUBLE_SIZE; // closestTargetId (was int)
 			size += Pose3d.struct.getSize(); // closestTargetPose
 
-			size += 3 * kSizeDouble; // targetsIds array only 3
+			size += 3 * DOUBLE_SIZE; // targetsIds array only 3
 			size += 3 * Pose3d.struct.getSize(); // targetsPoses array only 3
 			size += Transform3d.struct.getSize(); // cameraToClosestTargetTransform
 			size += 3 * Transform3d.struct.getSize(); // cameraToTargetsTransforms, max 3
 
-			size += kSizeDouble * 4; // ambiguity, farthestTargetDist, closestTargetDist, closestTargetDistMegaTag1
-			size += kSizeBool * 2; // hasTargets
-			size += kSizeDouble; // amountOfTargets (was int, now double)
+			size += DOUBLE_SIZE * 4; // ambiguity, farthestTargetDist, closestTargetDist, closestTargetDistMegaTag1
+			size += BOOL_SIZE * 2; // hasTargets
+			size += DOUBLE_SIZE; // amountOfTargets (was int, now double)
 
 			return size;
 		}
@@ -245,7 +246,7 @@ public class VisionOutput implements StructSerializable {
 				if (i < value.targetsPoses.length)
 					Pose3d.struct.pack(bb, value.targetsPoses[i]);
 				else
-					Pose3d.struct.pack(bb, new Pose3d(-999, -999, -999, Rotation3d.kZero));
+					Pose3d.struct.pack(bb, new Pose3d(-999, -999, -999, Rotation3d.ZERO));
 			}
 
 			Transform3d.struct.pack(bb, value.cameraToClosestTargetTransform);
@@ -254,7 +255,7 @@ public class VisionOutput implements StructSerializable {
 				if (i < value.cameraToTargetsTransforms.length)
 					Transform3d.struct.pack(bb, value.cameraToTargetsTransforms[i]);
 				else
-					Transform3d.struct.pack(bb, new Transform3d(-999, -999, -999, Rotation3d.kZero));
+					Transform3d.struct.pack(bb, new Transform3d(-999, -999, -999, Rotation3d.ZERO));
 			}
 
 			bb.putDouble(value.ambiguity);

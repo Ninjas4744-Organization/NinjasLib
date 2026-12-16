@@ -5,33 +5,38 @@
 NinjasLib מופצת כקוד מקור, לא כחבילת Maven - מוסיפים אותה לפרויקט הרובוט כ-git submodule והיא
 מתקמפלת יחד עם הקוד שלכם.
 
-1. משורש פרויקט הרובוט, הוסיפו את ה-submodule תחת תיקיית `frc.lib`:
+1. משורש פרויקט הרובוט, הוסיפו את ה-submodule תחת תיקיית `first.lib`:
 
     ```bash
-    git submodule add https://github.com/Ninjas4744-Organization/NinjasLib.git src/main/java/frc/lib/NinjasLib
+    git submodule add https://github.com/Ninjas4744-Organization/NinjasLib.git src/main/java/first/lib/NinjasLib
     ```
 
-2. NinjasLib תלויה בכמה vendor libraries של WPILib, ובשתי ספריות Java פשוטות. ודאו שבפרויקט שלכם
-   מותקנים ה-vendordeps האלה (דרך הפקודה "Manage Vendor Libraries" ב-VS Code של WPILib, או על ידי
+2. NinjasLib תלויה בכמה vendor libraries של WPILib, ובספריית Java פשוטה אחת. ודאו שבפרויקט שלכם
+   מותקנים ה-vendordeps האלה בגרסת 2027 (דרך הפקודה "Manage Vendor Libraries" ב-VS Code של WPILib, או על ידי
    הכנסת קבצי ה-JSON לתיקיית `vendordeps/`):
 
-    - `WPILibNewCommands`
-    - `Phoenix6` (CTRE TalonFX/Pigeon2)
-    - `Phoenix5` (CTRE TalonSRX/VictorSPX) - רק אם משתמשים בבקרים האלה
+    - `CommandsV2`
+    - `Phoenix6` (CTRE TalonFX/Pigeon2/CANcoder)
     - `REVLib` (REV SparkMax) - רק אם משתמשים ב-`SparkMaxIO`
-    - `Studica` (NavX) - רק אם משתמשים בגירוסקופ NavX
-    - `photonlib` (PhotonVision) - רק אם משתמשים בראייה ממוחשבת
-    - `PathplannerLib` - רק אם משתמשים ב-`NinjasAutoBuilder` / אוטונומי לסוורב
+    - `StudicaLib` (NavX) - רק אם משתמשים בגירוסקופ NavX
+    - `PathplannerLib` (גרסת SystemCore alpha) - רק אם משתמשים ב-`NinjasAutoBuilder` / אוטונומי לסוורב
     - `DogLog` - התיעוד של NinjasLib (`NinjasLogger`) בנוי ישירות מעליה
-    - [`maple-sim`](https://github.com/Shenzhen-Robotics-Alliance/maple-sim) - סימולציית הפיזיקה
-      שמאחורי המצב המדומה של `Swerve`
 
-3. NinjasLib גם צריכה שתי תלויות Java פשוטות שאינן vendordeps - להוסיף אותן ישירות ל-`build.gradle`:
+    הספריות הבאות עדיין לא זמינות ל-WPILib 2027 alpha, ולכן הן מוחרגות מה-build בבלוק `sourceSets`
+    שב-`build.gradle`:
+
+    - `Phoenix5` (CTRE TalonSRX/VictorSPX). `TalonSRXIO`/`VictorSPXIO` נטענות ב-reflection, כך שיצירת
+      בקר כזה זורקת שגיאה ברורה עד שמחזירים אותן.
+    - `photonlib` (PhotonVision). מצלמות Photon מדולגות עם אזהרה בלוג; מצלמות Limelight עובדות כרגיל.
+
+    כדי להחזיר אחת מהן כשתצא גרסת 2027, מוסיפים את ה-vendordep שלה ומוחקים את השורות שלה מרשימת
+    ה-`exclude`.
+
+3. NinjasLib גם צריכה תלות Java פשוטה אחת שאינה vendordep - להוסיף אותה ישירות ל-`build.gradle`:
 
     ```groovy
     dependencies {
         implementation 'org.jgrapht:jgrapht-core:1.5.2' // בשימוש ב-StateMachineBase
-        implementation 'org.dyn4j:dyn4j:5.0.2'          // בשימוש ב-maple-sim
     }
     ```
 
@@ -93,7 +98,7 @@ public class SwerveSubsystem extends StateMachineBase<SwerveSubsystem.SwerveStat
     }
 
     /** נקרא על ידי PathPlanner/NinjasAutoBuilder בזמן שמסלול אוטונומי רץ. */
-    public void setAutoInput(ChassisSpeeds speeds) {
+    public void setAutoInput(ChassisVelocities speeds) {
         autoInput = new SwerveSpeeds(speeds, false);
     }
 
@@ -126,7 +131,7 @@ public class VisionSubsystem extends SubsystemBase {
         Vision.get().periodic();
 
         for (VisionOutput output : Vision.get().getVisionOutputs())
-            RobotPose.get().addVisionUpdate(output, Timer.getFPGATimestamp());
+            RobotPose.get().addVisionUpdate(output, Timer.getTimestamp());
     }
 }
 ```

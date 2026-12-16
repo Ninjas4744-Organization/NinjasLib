@@ -1,8 +1,8 @@
-package frc.lib.NinjasLib.swerve.module;
+package first.lib.NinjasLib.swerve.module;
 
-import edu.wpi.first.math.geometry.Rotation2d;
-import edu.wpi.first.math.kinematics.SwerveModulePosition;
-import edu.wpi.first.math.kinematics.SwerveModuleState;
+import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.kinematics.SwerveModulePosition;
+import org.wpilib.math.kinematics.SwerveModuleVelocity;
 
 /**
  * Hardware-agnostic interface for a single swerve module, following the AdvantageKit-style IO pattern:
@@ -17,16 +17,16 @@ public interface SwerveModuleIO {
         public int moduleNumber;
 
         /** The last state commanded via {@link #setDesiredState}. */
-        public SwerveModuleState desiredState = new SwerveModuleState();
+        public SwerveModuleVelocity desiredState = new SwerveModuleVelocity();
 
         /** The module's current measured velocity and angle. */
-        public SwerveModuleState state = new SwerveModuleState();
+        public SwerveModuleVelocity state = new SwerveModuleVelocity();
 
         /** The module's current measured distance traveled and angle, used for odometry. */
         public SwerveModulePosition position = new SwerveModulePosition();
 
         /** The steer angle reported by the module's absolute encoder (e.g. CANCoder). */
-        public Rotation2d absolutePosition = Rotation2d.kZero;
+        public Rotation2d absolutePosition = Rotation2d.ZERO;
 
         // Odometry Thread
         /** High-frequency steer angle samples collected since the last {@link #update()}, parallel to {@link #timestamps}. */
@@ -50,7 +50,7 @@ public interface SwerveModuleIO {
      * @param preventJittering if {@code true}, hold the last commanded angle instead of rotating the
      *     module when the requested speed is near zero, to avoid wheel jitter
      */
-    void setDesiredState(SwerveModuleState desiredState, boolean isOpenLoop, boolean preventJittering);
+    void setDesiredState(SwerveModuleVelocity desiredState, boolean isOpenLoop, boolean preventJittering);
 
     /**
      * Reads the current module state and returns a fresh {@link SwerveModuleIOInputs}. Should be

@@ -1,4 +1,9 @@
-package frc.lib.NinjasLib.controllers;
+package first.lib.NinjasLib.controllers;
+
+import org.wpilib.units.measure.Angle;
+import org.wpilib.units.measure.AngularAcceleration;
+import org.wpilib.units.measure.AngularVelocity;
+import org.wpilib.units.measure.Current;
 
 import com.ctre.phoenix6.StatusSignal;
 import com.ctre.phoenix6.configs.*;
@@ -8,11 +13,8 @@ import com.ctre.phoenix6.signals.FeedbackSensorSourceValue;
 import com.ctre.phoenix6.signals.InvertedValue;
 import com.ctre.phoenix6.signals.MotorAlignmentValue;
 import com.ctre.phoenix6.signals.NeutralModeValue;
-import edu.wpi.first.units.measure.Angle;
-import edu.wpi.first.units.measure.AngularAcceleration;
-import edu.wpi.first.units.measure.AngularVelocity;
-import edu.wpi.first.units.measure.Current;
-import frc.lib.NinjasLib.controllers.constants.RealControllerConstants;
+
+import first.lib.NinjasLib.controllers.constants.RealControllerConstants;
 
 /**
  * {@link ControllerIO} implementation that wraps a CTRE TalonFX (Falcon 500/Kraken X60) motor
@@ -96,7 +98,7 @@ public class TalonFXIO implements ControllerIO {
     /**
      * Commands the main TalonFX's onboard closed loop to the given position, using the control
      * request that matches the configured
-     * {@link frc.lib.NinjasLib.controllers.constants.ControlConstants.ControlType ControlType}:
+     * {@link first.lib.NinjasLib.controllers.constants.ControlConstants.ControlType ControlType}:
      * Motion Magic for profiled/{@code PROFILE} control, plain position PID for {@code PIDF}, or
      * position torque-current FOC for {@code TORQUE_CURRENT}.
      *
@@ -122,7 +124,7 @@ public class TalonFXIO implements ControllerIO {
     /**
      * Commands the main TalonFX's onboard closed loop to the given velocity, using the control
      * request that matches the configured
-     * {@link frc.lib.NinjasLib.controllers.constants.ControlConstants.ControlType ControlType}:
+     * {@link first.lib.NinjasLib.controllers.constants.ControlConstants.ControlType ControlType}:
      * Motion Magic velocity for profiled/{@code PROFILE} control, plain velocity PID for
      * {@code PIDF}, or velocity torque-current FOC for {@code TORQUE_CURRENT}.
      *
@@ -172,7 +174,7 @@ public class TalonFXIO implements ControllerIO {
     /** @return the main TalonFX's applied duty cycle output, between -1 and 1 */
     @Override
     public double getOutput() {
-        return main.get();
+        return main.getThrottle();
     }
 
     /** @return the main TalonFX's supply current signal, in amps */

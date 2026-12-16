@@ -1,24 +1,39 @@
-package frc.lib.NinjasLib.controllers;
+package first.lib.NinjasLib.controllers;
 
+import org.wpilib.math.controller.ProfiledPIDController;
+import org.wpilib.math.trajectory.TrapezoidProfile;
+
+import com.revrobotics.spark.ClosedLoopSlot;
 import com.revrobotics.spark.SparkBase;
 import com.revrobotics.spark.SparkMax;
 import com.revrobotics.spark.config.SparkMaxConfig;
-import edu.wpi.first.math.controller.ProfiledPIDController;
-import edu.wpi.first.math.trajectory.TrapezoidProfile;
-import frc.lib.NinjasLib.controllers.Controller.ControlState;
-import frc.lib.NinjasLib.controllers.constants.ControlConstants.ControlType;
-import frc.lib.NinjasLib.controllers.constants.RealControllerConstants;
+
+import first.lib.NinjasLib.controllers.Controller.ControlState;
+import first.lib.NinjasLib.controllers.constants.ControlConstants.ControlType;
+import first.lib.NinjasLib.controllers.constants.RealControllerConstants;
+
 
 /**
  * {@link ControllerIO} implementation that wraps a REV SparkMax brushless motor controller (via the
- * REVLib {@link SparkMax} API). Configures current limiting, soft limits, closed-loop gains, and
- * encoder conversion factors from {@link RealControllerConstants} on construction, and follower
- * SparkMaxes to mirror the main one.
+ * REVLib {@link SparkMax} API). Configures current limiting, soft limits and closed-loop gains from
+ * {@link RealControllerConstants} on construction, and follower SparkMaxes to mirror the main one.
+ * <p>
+ * 2027 note: REVLib no longer has encoder conversion factors; the SparkMax always works in motor
+ * rotations and RPM. This class converts to and from the configured units itself, including the
+ * onboard PID gains (position gains in slot 0, velocity gains in slot 1), so tuned values behave as
+ * they did with the 2026 conversion factors.
  */
 public class SparkMaxIO implements ControllerIO {
+    private static final ClosedLoopSlot POSITION_SLOT = ClosedLoopSlot.kSlot0;
+    private static final ClosedLoopSlot VELOCITY_SLOT = ClosedLoopSlot.kSlot1;
+
     private final RealControllerConstants constants;
     private final SparkMax main;
     private final SparkMax[] followers;
+    /** Configured position units per motor rotation. */
+    private final double positionFactor;
+    /** Configured velocity units (per second) per motor RPM. */
+    private final double velocityFactor;
 
     private final TrapezoidProfile profile;
     private final ProfiledPIDController profiledPIDController;
@@ -26,36 +41,42 @@ public class SparkMaxIO implements ControllerIO {
     private double lastVelocity;
 
     /**
-     * Constructs and configures the main SparkMax (inversion, smart current limit, soft limits,
-     * closed-loop PID gains, and encoder position/velocity conversion factors derived from the
-     * configured gear ratio), then constructs each follower SparkMax to follow it.
+     * Constructs and configures the main SparkMax (inversion, smart current limit, soft limits, and
+     * closed-loop PID gains, all converted to motor units using the configured gear ratio and
+     * conversion factor), then constructs each follower SparkMax to follow it.
      *
      * @param constants the controller configuration
      */
     public SparkMaxIO(RealControllerConstants constants) {
 		this.constants = constants;
+		positionFactor = constants.control.conversionFactor / constants.control.gearRatio;
+		velocityFactor = positionFactor / 60;
 
-        main = new SparkMax(constants.base.main.id, SparkMax.MotorType.kBrushless);
+        main = new SparkMax(constants.base.canPort, constants.base.main.id, SparkMax.MotorType.kBrushless);
 
 		SparkMaxConfig config = new SparkMaxConfig();
 		config.inverted(constants.base.main.inverted);
 		config.smartCurrentLimit((int)constants.base.statorCurrentLimit);
 
-		config.softLimit.forwardSoftLimit(constants.softLimits.max != Double.POSITIVE_INFINITY ? constants.softLimits.max : 0)
-			.reverseSoftLimit(constants.softLimits.min != Double.NEGATIVE_INFINITY ? constants.softLimits.min : 0)
+		// Soft limits are in motor rotations
+		config.softLimit.forwardSoftLimit(constants.softLimits.max != Double.POSITIVE_INFINITY ? constants.softLimits.max / positionFactor : 0)
+			.reverseSoftLimit(constants.softLimits.min != Double.NEGATIVE_INFINITY ? constants.softLimits.min / positionFactor : 0)
             .forwardSoftLimitEnabled(constants.softLimits.max != Double.POSITIVE_INFINITY)
             .reverseSoftLimitEnabled(constants.softLimits.min != Double.NEGATIVE_INFINITY);
 
-		config.closedLoop.pid(constants.control.controlConstants.P, constants.control.controlConstants.I, constants.control.controlConstants.D);
-
-		config.encoder.positionConversionFactor(constants.control.conversionFactor / constants.control.gearRatio)
-				.velocityConversionFactor(constants.control.conversionFactor / constants.control.gearRatio / 60);
+		// The onboard PID sees errors in motor rotations (position) or RPM (velocity), so scale the
+		// gains, which are tuned in the configured units, by the matching factor
+		double kP = constants.control.controlConstants.P;
+		double kI = constants.control.controlConstants.I;
+		double kD = constants.control.controlConstants.D;
+		config.closedLoop.pid(kP * positionFactor, kI * positionFactor, kD * positionFactor, POSITION_SLOT);
+		config.closedLoop.pid(kP * velocityFactor, kI * velocityFactor, kD * velocityFactor, VELOCITY_SLOT);
 
         main.configure(config, com.revrobotics.ResetMode.kResetSafeParameters, com.revrobotics.PersistMode.kPersistParameters);
 
         followers = new SparkMax[constants.base.followers.length];
         for (int i = 0; i < followers.length; i++) {
-            followers[i] = new SparkMax(constants.base.followers[i].id, SparkMax.MotorType.kBrushless);
+            followers[i] = new SparkMax(constants.base.canPort, constants.base.followers[i].id, SparkMax.MotorType.kBrushless);
 
 			SparkMaxConfig followerConfig = new SparkMaxConfig();
             followerConfig.follow(main, constants.base.followers[i].inverted);
@@ -79,7 +100,7 @@ public class SparkMaxIO implements ControllerIO {
 	 */
 	@Override
 	public void applyPercent(double percent) {
-        main.set(percent);
+        main.setThrottle(percent);
 	}
 
 	/**
@@ -92,7 +113,7 @@ public class SparkMaxIO implements ControllerIO {
 	@Override
 	public void applyPosition(double position) {
         if (constants.control.controlConstants.type == ControlType.PIDF)
-            main.getClosedLoopController().setSetpoint(position, SparkBase.ControlType.kPosition);
+            main.getClosedLoopController().setSetpoint(position / positionFactor, SparkBase.ControlType.kPosition, POSITION_SLOT);
 
         profiledPIDController.setGoal(position);
 	}
@@ -107,7 +128,7 @@ public class SparkMaxIO implements ControllerIO {
 	@Override
 	public void applyVelocity(double velocity) {
         if (constants.control.controlConstants.type == ControlType.PIDF)
-            main.getClosedLoopController().setSetpoint(velocity, SparkBase.ControlType.kVelocity);
+            main.getClosedLoopController().setSetpoint(velocity / velocityFactor, SparkBase.ControlType.kVelocity, VELOCITY_SLOT);
 
         profiledPIDController.setGoal(velocity);
 	}
@@ -118,16 +139,16 @@ public class SparkMaxIO implements ControllerIO {
         main.stopMotor();
 	}
 
-	/** @return the main SparkMax's built-in encoder position, in the units set by the configured position conversion factor */
+	/** @return the main SparkMax's built-in encoder position, converted from motor rotations to the configured units */
 	@Override
 	public double getPosition() {
-        return main.getEncoder().getPosition();
+        return main.getEncoder().getPosition().get().doubleValue() * positionFactor;
 	}
 
-	/** @return the main SparkMax's built-in encoder velocity, in the units set by the configured velocity conversion factor */
+	/** @return the main SparkMax's built-in encoder velocity, converted from motor RPM to the configured units per second */
 	@Override
 	public double getVelocity() {
-        return main.getEncoder().getVelocity();
+        return main.getEncoder().getVelocity().get().doubleValue() * velocityFactor;
     }
 
     /** @return the acceleration computed as the finite-difference change in {@link #getVelocity()} over one 20ms loop */
@@ -141,7 +162,7 @@ public class SparkMaxIO implements ControllerIO {
 	/** @return the effective applied motor output as a fraction of the nominal 12V bus (bus voltage times duty cycle, divided by 12) */
 	@Override
 	public double getOutput() {
-        return main.getBusVoltage() * main.getAppliedOutput() / 12;
+        return main.getBusVoltage().get().doubleValue() * main.getAppliedOutput().get().doubleValue() / 12;
 	}
 
 	/**
@@ -152,23 +173,23 @@ public class SparkMaxIO implements ControllerIO {
 	 */
 	@Override
 	public double getSupplyCurrent() {
-        return main.getOutputCurrent() * Math.abs(main.getAppliedOutput()); // estimated: stator * duty cycle
+        return getStatorCurrent() * Math.abs(getOutput()); // estimated: stator * duty cycle
 	}
 
 	/** @return the main SparkMax's output (stator) current, in amps */
 	@Override
 	public double getStatorCurrent() {
-        return main.getOutputCurrent();
+        return main.getOutputCurrent().get().doubleValue();
 	}
 
 	/**
 	 * Overwrites the main SparkMax's built-in encoder position.
 	 *
-	 * @param position the position to set the encoder to
+	 * @param position the position to set the encoder to, in the configured units
 	 */
 	@Override
 	public void setEncoder(double position) {
-        main.getEncoder().setPosition(position);
+        main.getEncoder().setPosition(position / positionFactor);
 	}
 
 	/**
@@ -189,20 +210,20 @@ public class SparkMaxIO implements ControllerIO {
 				isCurrentlyPiding = true;
 
                 if (controlState == ControlState.POSITION)
-                    main.set(profiledPIDController.calculate(getPosition()) / 12);
+                    main.setThrottle(profiledPIDController.calculate(getPosition()) / 12);
                 else if (controlState == ControlState.VELOCITY)
-                    main.set(profiledPIDController.calculate(getVelocity()) / 12);
+                    main.setThrottle(profiledPIDController.calculate(getVelocity()) / 12);
 				break;
 
 			case PROFILE:
                 if (controlState == ControlState.POSITION)
-                    main.set(profile.calculate(
+                    main.setThrottle(profile.calculate(
 					0.02,
 					new TrapezoidProfile.State(getPosition(), getVelocity()),
 					new TrapezoidProfile.State(goal, 0))
 						.velocity / 12);
                 else if (controlState == ControlState.VELOCITY)
-                    main.set(profile.calculate(
+                    main.setThrottle(profile.calculate(
 					0.02,
 					new TrapezoidProfile.State(getPosition(), getVelocity()),
 					new TrapezoidProfile.State(getPosition(), goal))

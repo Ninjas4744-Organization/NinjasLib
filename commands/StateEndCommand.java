@@ -1,25 +1,25 @@
-package frc.lib.NinjasLib.commands;
+package first.lib.NinjasLib.commands;
 
-import edu.wpi.first.util.sendable.SendableBuilder;
-import edu.wpi.first.wpilibj2.command.Command;
-import edu.wpi.first.wpilibj2.command.CommandScheduler;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.LongConsumer;
+
+import org.wpilib.command2.Command;
+import org.wpilib.command2.CommandScheduler;
+import org.wpilib.telemetry.TelemetryTable;
 
 /**
  * Runs a sequence of commands one after another, like WPILib's {@code SequentialCommandGroup}, but
  * with one key difference: once finished, {@link #isFinished()} keeps returning {@code true}
  * instead of the finished status being tied to the current command index. This makes it suitable
- * for use as a {@link frc.lib.NinjasLib.statemachine.StateMachineBase} state-end condition (see
+ * for use as a {@link first.lib.NinjasLib.statemachine.StateMachineBase} state-end condition (see
  * {@code StateMachineBase.addStateEnd}), where the state machine polls {@code isFinished()} once
  * per loop and needs a stable answer rather than one that could flap. Commands passed in here
  * should only represent waiting for an event (e.g. {@code waitUntil}/{@code waitTime}), not actual
  * robot logic.
  */
 public class StateEndCommand extends Command {
-    private final List<Command> m_commands = new ArrayList();
+    private final List<Command> m_commands = new ArrayList<>();
     private int m_currentCommandIndex = -1;
     private boolean m_runWhenDisabled = true;
     private Command.InterruptionBehavior m_interruptBehavior;
@@ -29,7 +29,7 @@ public class StateEndCommand extends Command {
      * @param commands The commands to run in sequence, in order.
      */
     public StateEndCommand(Command... commands) {
-        this.m_interruptBehavior = InterruptionBehavior.kCancelIncoming;
+        this.m_interruptBehavior = InterruptionBehavior.CANCEL_INCOMING;
         this.addCommands(commands);
     }
 
@@ -51,8 +51,8 @@ public class StateEndCommand extends Command {
                 this.m_commands.add(command);
                 this.addRequirements(command.getRequirements());
                 this.m_runWhenDisabled &= command.runsWhenDisabled();
-                if (command.getInterruptionBehavior() == InterruptionBehavior.kCancelSelf) {
-                    this.m_interruptBehavior = InterruptionBehavior.kCancelSelf;
+                if (command.getInterruptionBehavior() == InterruptionBehavior.CANCEL_SELF) {
+                    this.m_interruptBehavior = InterruptionBehavior.CANCEL_SELF;
                 }
             }
 
@@ -133,13 +133,14 @@ public class StateEndCommand extends Command {
     }
 
     /**
-     * Publishes the index of the currently running command under the {@code "index"} sendable
-     * property, in addition to the base {@link Command} sendable data.
+     * Logs the index of the currently running command under {@code "index"}, in addition to the
+     * base {@link Command} telemetry.
      *
-     * @param builder The sendable builder to publish to.
+     * @param table The telemetry table to log to.
      */
-    public void initSendable(SendableBuilder builder) {
-        super.initSendable(builder);
-        builder.addIntegerProperty("index", () -> (long)this.m_currentCommandIndex, (LongConsumer)null);
+    @Override
+    public void logTo(TelemetryTable table) {
+        super.logTo(table);
+        table.log("index", this.m_currentCommandIndex);
     }
 }

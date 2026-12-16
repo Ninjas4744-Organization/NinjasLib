@@ -1,14 +1,14 @@
-package frc.lib.NinjasLib.swerve;
+package first.lib.NinjasLib.swerve;
 
-import edu.wpi.first.math.controller.PIDController;
-import edu.wpi.first.math.controller.ProfiledPIDController;
-import edu.wpi.first.math.geometry.Pose2d;
-import edu.wpi.first.math.geometry.Rotation2d;
-import edu.wpi.first.math.geometry.Translation2d;
-import edu.wpi.first.math.trajectory.TrapezoidProfile;
-import frc.lib.NinjasLib.util.NinjasLogger;
-import frc.lib.NinjasLib.localization.RobotPose;
-import frc.lib.NinjasLib.swerve.constants.SwerveControllerConstants;
+import org.wpilib.math.controller.PIDController;
+import org.wpilib.math.controller.ProfiledPIDController;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.geometry.Translation2d;
+import org.wpilib.math.trajectory.TrapezoidProfile;
+import first.lib.NinjasLib.util.NinjasLogger;
+import first.lib.NinjasLib.localization.RobotPose;
+import first.lib.NinjasLib.swerve.constants.SwerveControllerConstants;
 
 /**
  * The recommended front door for driving the swerve: layers rotation-to-angle PID
@@ -27,7 +27,7 @@ public class SwerveController {
     private String channel;
     private String previousChannel;
 
-    private Rotation2d targetAngle = Rotation2d.kZero;
+    private Rotation2d targetAngle = Rotation2d.ZERO;
     private double rotationCorrectionLastInput = 0;
 
     private static SwerveController instance = null;
@@ -130,10 +130,8 @@ public class SwerveController {
         if (disabled)
             return 0;
 
-        if (!(direction.getX() == 0 && direction.getY() == 0))
-            return lookAt(direction.getAngle());
-
-        return 0;
+        // 2027: getAngle() is empty for the zero vector
+        return direction.getAngle().map(this::lookAt).orElse(0.0);
     }
 
     /**
@@ -179,8 +177,8 @@ public class SwerveController {
         if (disabled)
             return new Translation2d();
 
-        double dist = RobotPose.get().getDistance(new Pose2d(target, Rotation2d.kZero));
-        return RobotPose.get().getTranslation(new Pose2d(target, Rotation2d.kZero)).div(dist).times(drivePID.calculate(-dist));
+        double dist = RobotPose.get().getDistance(new Pose2d(target, Rotation2d.ZERO));
+        return RobotPose.get().getTranslation(new Pose2d(target, Rotation2d.ZERO)).div(dist).times(drivePID.calculate(-dist));
     }
 
     /**
@@ -238,9 +236,9 @@ public class SwerveController {
             return new SwerveSpeeds();
 
         return new SwerveSpeeds(
-            percent.vxMetersPerSecond * constants.swerveConstants.speeds.maxSpeed,
-            percent.vyMetersPerSecond * constants.swerveConstants.speeds.maxSpeed,
-            percent.omegaRadiansPerSecond * constants.swerveConstants.speeds.maxAngularVelocity,
+            percent.vx * constants.swerveConstants.speeds.maxSpeed,
+            percent.vy * constants.swerveConstants.speeds.maxSpeed,
+            percent.omega * constants.swerveConstants.speeds.maxAngularVelocity,
             percent.fieldRelative
         );
     }

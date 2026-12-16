@@ -1,6 +1,6 @@
-package frc.lib.NinjasLib.loggedcontroller;
+package first.lib.NinjasLib.loggedcontroller;
 
-import edu.wpi.first.wpilibj.XboxController;
+import org.wpilib.driverstation.XboxController;
 
 /**
  * {@link LoggedCommandControllerIO} implementation for an Xbox controller, backed by an
@@ -9,10 +9,13 @@ import edu.wpi.first.wpilibj.XboxController;
  * equivalents so this controller can be swapped in wherever a {@link LoggedCommandControllerIOPS5}
  * is expected. {@code ps} and {@code touchpad} have no Xbox equivalent and are always
  * {@code false}; the trigger axes are treated as pressed (as {@code L2}/{@code R2}) once they
- * exceed {@code 0.7}.
+ * exceed {@link LoggedCommandControllerIOPS5#TRIGGER_THRESHOLD}.
+ * <p>
+ * 2027 note: the Back/Start buttons are called View/Menu in WPILib 2027 and are still logged as
+ * {@code back}/{@code start}.
  */
 public class LoggedCommandControllerIOXbox implements LoggedCommandControllerIO {
-    private XboxController controller;
+    private final XboxController controller;
 
     /**
      * Creates an Xbox controller IO bound to the given driver station port.
@@ -24,7 +27,7 @@ public class LoggedCommandControllerIOXbox implements LoggedCommandControllerIO 
     }
 
     /**
-     * Reads the current state of every button, POV, and axis from the underlying
+     * Reads the current state of every button, D-pad direction, and axis from the underlying
      * {@link XboxController}.
      *
      * @return the latest {@link LoggedCommandControllerIOInputs}
@@ -33,23 +36,23 @@ public class LoggedCommandControllerIOXbox implements LoggedCommandControllerIO 
     public LoggedCommandControllerIOInputs update() {
         LoggedCommandControllerIOInputs inputs = new LoggedCommandControllerIOInputs();
 
-        // Face buttons
-        inputs.cross = controller.getAButton();
-        inputs.circle = controller.getBButton();
-        inputs.square = controller.getXButton();
-        inputs.triangle = controller.getYButton();
-
         // Face buttons XBOX
         inputs.A = controller.getAButton();
         inputs.B = controller.getBButton();
         inputs.X = controller.getXButton();
         inputs.Y = controller.getYButton();
 
-        // D-Pad (POV)
-        inputs.povUp = controller.getPOV() == 0;
-        inputs.povRight = controller.getPOV() == 90;
-        inputs.povDown = controller.getPOV() == 180;
-        inputs.povLeft = controller.getPOV() == 270;
+        // Face buttons
+        inputs.cross = inputs.A;
+        inputs.circle = inputs.B;
+        inputs.square = inputs.X;
+        inputs.triangle = inputs.Y;
+
+        // D-Pad
+        inputs.povUp = controller.getDpadUpButton();
+        inputs.povRight = controller.getDpadRightButton();
+        inputs.povDown = controller.getDpadDownButton();
+        inputs.povLeft = controller.getDpadLeftButton();
 
         // Stick buttons
         inputs.L3 = controller.getLeftStickButton();
@@ -59,28 +62,28 @@ public class LoggedCommandControllerIOXbox implements LoggedCommandControllerIO 
         inputs.L1 = controller.getLeftBumperButton();
         inputs.R1 = controller.getRightBumperButton();
 
-        // Triggers (as digital buttons)
-        inputs.L2 = controller.getLeftTriggerAxis() > 0.7;
-        inputs.R2 = controller.getRightTriggerAxis() > 0.7;
-
-        // Options / System
-        inputs.create = controller.getBackButton();   // left of touchpad
-        inputs.options = controller.getStartButton(); // right of touchpad
-        inputs.ps = false;
-        inputs.touchpad = false;
-
-        // Options / System XBOX
-        inputs.back = controller.getBackButton();   // left of touchpad
-        inputs.start = controller.getStartButton(); // right of touchpad
-
         // Axes (joysticks and triggers)
         inputs.leftX = controller.getLeftX();
         inputs.leftY = controller.getLeftY();
         inputs.rightX = controller.getRightX();
         inputs.rightY = controller.getRightY();
-        inputs.L2Axis = controller.getLeftTriggerAxis();
-        inputs.R2Axis = controller.getRightTriggerAxis();
-        
+        inputs.L2Axis = controller.getLeftTrigger();
+        inputs.R2Axis = controller.getRightTrigger();
+
+        // Triggers (as digital buttons)
+        inputs.L2 = inputs.L2Axis > LoggedCommandControllerIOPS5.TRIGGER_THRESHOLD;
+        inputs.R2 = inputs.R2Axis > LoggedCommandControllerIOPS5.TRIGGER_THRESHOLD;
+
+        // Options / System XBOX
+        inputs.back = controller.getViewButton();   // left of the Xbox button
+        inputs.start = controller.getMenuButton();  // right of the Xbox button
+
+        // Options / System
+        inputs.create = inputs.back;
+        inputs.options = inputs.start;
+        inputs.ps = false;
+        inputs.touchpad = false;
+
         return inputs;
     }
 }

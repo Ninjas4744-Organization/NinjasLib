@@ -1,9 +1,9 @@
-package frc.lib.NinjasLib.localization.vision;
+package first.lib.NinjasLib.localization.vision;
 
 /**
  * IO layer for a single vision camera. Implementations wrap a specific vision system -
- * {@link LimelightVisionCameraIO} for a real Limelight, {@link PhotonVisionCameraIO} for a real
- * PhotonVision coprocessor camera, and {@link PhotonVisionSimCameraIO} for a simulated PhotonVision
+ * {@link LimelightVisionCameraIO} for a real Limelight, {@code PhotonVisionCameraIO} for a real
+ * PhotonVision coprocessor camera, and {@code PhotonVisionSimCameraIO} for a simulated PhotonVision
  * camera - behind a common interface so {@link Vision} can aggregate any mix of them.
  */
 public interface VisionCameraIO {

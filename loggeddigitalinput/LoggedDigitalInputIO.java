@@ -1,4 +1,4 @@
-package frc.lib.NinjasLib.loggeddigitalinput;
+package first.lib.NinjasLib.loggeddigitalinput;
 
 /**
  * Hardware-agnostic IO interface for a single digital input (e.g. a limit switch or beam break).

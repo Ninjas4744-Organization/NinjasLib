@@ -1,4 +1,4 @@
-package frc.lib.NinjasLib.swerve.constants;
+package first.lib.NinjasLib.swerve.constants;
 
 /**
  * Per-module hardware configuration for a single swerve module (motor CAN IDs, inversions and

@@ -1,6 +1,6 @@
-package frc.lib.NinjasLib.localization;
+package first.lib.NinjasLib.localization;
 
-import frc.lib.NinjasLib.localization.vision.VisionOutput;
+import first.lib.NinjasLib.localization.vision.VisionOutput;
 
 /**
  * A pluggable sanity check for vision measurements, injected into {@link RobotPose} to decide which

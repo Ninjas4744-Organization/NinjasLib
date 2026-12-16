@@ -5,34 +5,40 @@
 NinjasLib is distributed as source, not a Maven artifact — you add it to your robot project as a
 git submodule and it compiles alongside your own code.
 
-1. From your robot project's root, add the submodule under your `frc.lib` package folder:
+1. From your robot project's root, add the submodule under your `first.lib` package folder:
 
     ```bash
-    git submodule add https://github.com/Ninjas4744-Organization/NinjasLib.git src/main/java/frc/lib/NinjasLib
+    git submodule add https://github.com/Ninjas4744-Organization/NinjasLib.git src/main/java/first/lib/NinjasLib
     ```
 
-2. NinjasLib depends on several WPILib vendor libraries and two plain Java libraries. Make sure your
-   project has these vendordeps installed (via WPILib's VS Code "Manage Vendor Libraries" command, or
+2. NinjasLib depends on several WPILib vendor libraries and one plain Java library. Make sure your
+   project has these 2027 vendordeps installed (via WPILib's VS Code "Manage Vendor Libraries" command, or
    by dropping the JSON files into `vendordeps/`):
 
-    - `WPILibNewCommands`
-    - `Phoenix6` (CTRE TalonFX/Pigeon2)
-    - `Phoenix5` (CTRE TalonSRX/VictorSPX) — only needed if you use those controllers
+    - `CommandsV2`
+    - `Phoenix6` (CTRE TalonFX/Pigeon2/CANcoder)
     - `REVLib` (REV SparkMax) — only needed if you use `SparkMaxIO`
-    - `Studica` (NavX) — only needed if you use a NavX gyro
-    - `photonlib` (PhotonVision) — only needed if you use vision
-    - `PathplannerLib` — only needed if you use `NinjasAutoBuilder` / swerve autonomous
+    - `StudicaLib` (NavX) — only needed if you use a NavX gyro
+    - `PathplannerLib` (SystemCore alpha) — only needed if you use `NinjasAutoBuilder` / swerve autonomous
     - `DogLog` — NinjasLib's logging (`NinjasLogger`) is built directly on top of this
-    - [`maple-sim`](https://github.com/Shenzhen-Robotics-Alliance/maple-sim) — physics simulation
-      backing `Swerve`'s simulated mode
 
-3. NinjasLib also needs two plain Java dependencies that aren't vendordeps — add them directly to
+    Not available for the WPILib 2027 alpha yet, so they are excluded from the build in
+    `build.gradle`'s `sourceSets` block:
+
+    - `Phoenix5` (CTRE TalonSRX/VictorSPX). `TalonSRXIO`/`VictorSPXIO` are loaded by reflection, so
+      creating one of those controllers throws a clear error until they're re-enabled.
+    - `photonlib` (PhotonVision). Photon cameras are skipped with a logged warning; Limelight
+      cameras work as before.
+
+    To re-enable either one when a 2027 build is released, add its vendordep and delete its lines
+    from the `exclude` list.
+
+3. NinjasLib also needs one plain Java dependency that isn't a vendordep — add it directly to
    `build.gradle`:
 
     ```groovy
     dependencies {
         implementation 'org.jgrapht:jgrapht-core:1.5.2' // used by StateMachineBase
-        implementation 'org.dyn4j:dyn4j:5.0.2'          // used by maple-sim
     }
     ```
 
@@ -94,7 +100,7 @@ public class SwerveSubsystem extends StateMachineBase<SwerveSubsystem.SwerveStat
     }
 
     /** Called by PathPlanner/NinjasAutoBuilder while an autonomous path is following. */
-    public void setAutoInput(ChassisSpeeds speeds) {
+    public void setAutoInput(ChassisVelocities speeds) {
         autoInput = new SwerveSpeeds(speeds, false);
     }
 
@@ -128,7 +134,7 @@ public class VisionSubsystem extends SubsystemBase {
         Vision.get().periodic();
 
         for (VisionOutput output : Vision.get().getVisionOutputs())
-            RobotPose.get().addVisionUpdate(output, Timer.getFPGATimestamp());
+            RobotPose.get().addVisionUpdate(output, Timer.getTimestamp());
     }
 }
 ```

@@ -1,6 +1,6 @@
-package frc.lib.NinjasLib.swerve.gyro;
+package first.lib.NinjasLib.swerve.gyro;
 
-import edu.wpi.first.math.geometry.Rotation2d;
+import org.wpilib.math.geometry.Rotation2d;
 
 /**
  * Hardware-agnostic interface for a swerve gyro, following the AdvantageKit-style IO pattern:
@@ -12,16 +12,16 @@ public interface GyroIO {
     /** Plain data holder for one cycle's worth of gyro readings, populated by {@link #update()}. */
     class GyroIOInputs {
         /** Current gyro yaw, unaffected by {@link #resetGyroYaw}. */
-        public Rotation2d yaw = Rotation2d.kZero;
+        public Rotation2d yaw = Rotation2d.ZERO;
 
         /** Current gyro yaw with the user-applied offset from {@link #resetGyroYaw} applied. */
-        public Rotation2d yawOffsetted = Rotation2d.kZero;
+        public Rotation2d yawOffsetted = Rotation2d.ZERO;
 
         /** Current gyro pitch. */
-        public Rotation2d pitch = Rotation2d.kZero;
+        public Rotation2d pitch = Rotation2d.ZERO;
 
         /** Current gyro roll. */
-        public Rotation2d roll = Rotation2d.kZero;
+        public Rotation2d roll = Rotation2d.ZERO;
 
         /** Acceleration along the robot's X axis, in m/s^2. */
         public double accelerationX;

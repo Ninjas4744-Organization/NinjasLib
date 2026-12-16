@@ -1,6 +1,6 @@
-package frc.lib.NinjasLib.loggeddigitalinput;
+package first.lib.NinjasLib.loggeddigitalinput;
 
-import frc.lib.NinjasLib.util.NinjasLogger;
+import first.lib.NinjasLib.util.NinjasLogger;
 
 /**
  * Wraps a {@link LoggedDigitalInputIO} (e.g. a limit switch or beam break, real or simulated) to

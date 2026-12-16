@@ -3,7 +3,8 @@
 `Controller` היא עטיפה אחידה מעל מנגנון מנוע בודד (עם followers אופציונליים): בקרת פלט אחוזי, מיקום,
 ומהירות, בתוספת קריאה חזרה של אנקודר/זרם/מתגי הגבלה. כותבים את תת-המערכת שלכם מול ה-API של
 `Controller` פעם אחת, וקוד זהה מפעיל TalonFX, SparkMax, TalonSRX, VictorSPX אמיתיים, או סימולציית
-תוכנה טהורה - תלוי רק באיזה `ControllerType` בוחרים ובאם `Robot.isReal()`.
+תוכנה טהורה - תלוי רק באיזה `ControllerType` בוחרים ובאם `Robot.isReal()`. (TalonSRX/VictorSPX
+צריכים את Phoenix 5, שעדיין אין לו גרסת 2027; ראו [איך מתחילים](../getting-started.md).)
 
 ## יצירת בקר
 

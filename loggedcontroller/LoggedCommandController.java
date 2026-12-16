@@ -1,7 +1,7 @@
-package frc.lib.NinjasLib.loggedcontroller;
+package first.lib.NinjasLib.loggedcontroller;
 
-import edu.wpi.first.wpilibj2.command.button.Trigger;
-import frc.lib.NinjasLib.util.NinjasLogger;
+import org.wpilib.command2.button.Trigger;
+import first.lib.NinjasLib.util.NinjasLogger;
 
 /**
  * Wraps a {@link LoggedCommandControllerIO} (PS5 or Xbox gamepad) to provide AdvantageKit logging

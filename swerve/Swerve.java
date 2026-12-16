@@ -1,38 +1,30 @@
-package frc.lib.NinjasLib.swerve;
+package first.lib.NinjasLib.swerve;
 
-import edu.wpi.first.math.MathUtil;
-import edu.wpi.first.math.filter.SlewRateLimiter;
-import edu.wpi.first.math.geometry.Pose2d;
-import edu.wpi.first.math.geometry.Rotation2d;
-import edu.wpi.first.math.geometry.Translation2d;
-import edu.wpi.first.math.geometry.Twist2d;
-import edu.wpi.first.math.kinematics.ChassisSpeeds;
-import edu.wpi.first.math.kinematics.SwerveDriveKinematics;
-import edu.wpi.first.math.kinematics.SwerveModulePosition;
-import edu.wpi.first.math.kinematics.SwerveModuleState;
-import frc.lib.NinjasLib.localization.OdometryThread;
-import frc.lib.NinjasLib.localization.RobotPose;
-import frc.lib.NinjasLib.swerve.constants.SwerveConstants;
-import frc.lib.NinjasLib.swerve.gyro.Gyro;
-import frc.lib.NinjasLib.swerve.gyro.GyroIONavX;
-import frc.lib.NinjasLib.swerve.gyro.GyroIOPigeon2;
-import frc.lib.NinjasLib.swerve.gyro.GyroIOSim;
-import frc.lib.NinjasLib.swerve.module.SwerveModuleIO;
-import frc.lib.NinjasLib.swerve.module.SwerveModuleIO.SwerveModuleIOInputs;
-import frc.lib.NinjasLib.swerve.module.SwerveModuleIOReal;
-import frc.lib.NinjasLib.swerve.module.SwerveModuleIOSim;
-import frc.lib.NinjasLib.util.NinjasLogger;
-import frc.robot.Robot;
-import org.ironmaple.simulation.SimulatedArena;
-import org.ironmaple.simulation.drivesims.COTS;
-import org.ironmaple.simulation.drivesims.SwerveDriveSimulation;
-import org.ironmaple.simulation.drivesims.configs.DriveTrainSimulationConfig;
+import org.wpilib.math.filter.SlewRateLimiter;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.geometry.Translation2d;
+import org.wpilib.math.geometry.Twist2d;
+import org.wpilib.math.kinematics.ChassisVelocities;
+import org.wpilib.math.kinematics.SwerveDriveKinematics;
+import org.wpilib.math.kinematics.SwerveModulePosition;
+import org.wpilib.math.kinematics.SwerveModuleVelocity;
+import first.lib.NinjasLib.localization.OdometryThread;
+import first.lib.NinjasLib.localization.RobotPose;
+import first.lib.NinjasLib.swerve.constants.SwerveConstants;
+import first.lib.NinjasLib.swerve.gyro.Gyro;
+import first.lib.NinjasLib.swerve.gyro.GyroIONavX;
+import first.lib.NinjasLib.swerve.gyro.GyroIOPigeon2;
+import first.lib.NinjasLib.swerve.gyro.GyroIOSim;
+import first.lib.NinjasLib.swerve.module.SwerveModuleIO;
+import first.lib.NinjasLib.swerve.module.SwerveModuleIO.SwerveModuleIOInputs;
+import first.lib.NinjasLib.swerve.module.SwerveModuleIOReal;
+import first.lib.NinjasLib.swerve.module.SwerveModuleIOSim;
+import first.lib.NinjasLib.util.NinjasLogger;
+import first.robot.Robot;
 
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
-
-import static edu.wpi.first.units.Units.Kilograms;
-import static edu.wpi.first.units.Units.Meters;
 
 /**
  * Manages a 4-module swerve drivetrain: hardware/simulation setup, acceleration- and speed-limited
@@ -56,7 +48,10 @@ public class Swerve {
     private double maxForwardAcceleration;
 
     private SwerveConstants constants;
-    private SwerveDriveSimulation simulation;
+    /** Simulation only: the simulated gyro, whose heading is integrated from module motion. */
+    private GyroIOSim simulatedGyro;
+    /** Simulation only: module positions at the last heading integration step. */
+    private SwerveModulePosition[] lastSimulatedModulePositions;
     private static Swerve instance;
     private boolean disabled = false;
 
@@ -83,7 +78,7 @@ public class Swerve {
 
     /**
      * Builds and fully initializes the swerve drivetrain: creates the four modules and gyro
-     * (real hardware or a MapleSim simulation, depending on {@link Robot#isReal()}), starts the
+     * (real hardware or a WPILib motor simulation, depending on {@link Robot#isReal()}), starts the
      * odometry thread if configured, and resets modules to their absolute encoders.
      *
      * @param constants the drivetrain's physical, module, gyro and behavior configuration
@@ -112,36 +107,24 @@ public class Swerve {
                 new SwerveModuleIOReal(constants.modules.moduleConstants[3], constants)
             };
 
-            if(constants.gyro.gyroType == SwerveConstants.Gyro.GyroType.NavX)
-                gyro = new Gyro(new GyroIONavX(constants.special.odometryThreadFrequency, constants.gyro.gyroInverted));
-            else
+            if (constants.gyro.gyroType == SwerveConstants.Gyro.GyroType.NavX) {
+                if (constants.gyro.navXOverCAN)
+                    gyro = new Gyro(new GyroIONavX(constants.gyro.gyroID, constants.gyro.navXCANPort, constants.special.odometryThreadFrequency, constants.gyro.gyroInverted));
+                else
+                    gyro = new Gyro(new GyroIONavX(constants.special.odometryThreadFrequency, constants.gyro.gyroInverted));
+            } else
                 gyro = new Gyro(new GyroIOPigeon2(constants.gyro.gyroID, constants.gyro.gyroInverted, constants.special.odometryThreadFrequency, constants.special.CANBus));
 
         } else {
-            DriveTrainSimulationConfig config = new DriveTrainSimulationConfig(
-                Kilograms.of(constants.special.robotConfig.massKG),
-                Meters.of(constants.chassis.bumperLength), Meters.of(constants.chassis.bumperWidth),
-                Meters.of(constants.chassis.trackWidth), Meters.of(constants.chassis.wheelBase),
-                COTS.ofPigeon2(),
-                switch (constants.simulation.swerveType) {
-                    case Mark4 -> COTS.ofMark4(constants.simulation.driveMotorType, constants.simulation.steerMotorType, constants.special.robotConfig.moduleConfig.wheelCOF, constants.simulation.gearRatioLevel);
-                    case Mark4i -> COTS.ofMark4i(constants.simulation.driveMotorType, constants.simulation.steerMotorType, constants.special.robotConfig.moduleConfig.wheelCOF, constants.simulation.gearRatioLevel);
-                    default -> COTS.ofMark4n(constants.simulation.driveMotorType, constants.simulation.steerMotorType, constants.special.robotConfig.moduleConfig.wheelCOF, constants.simulation.gearRatioLevel);
-                }
-            );
-
-            simulation = new SwerveDriveSimulation(config, constants.special.robotStartPose);
-
-            SimulatedArena.getInstance().addDriveTrainSimulation(simulation);
-
             modules = new SwerveModuleIO[] {
-                new SwerveModuleIOSim(constants, constants.modules.moduleConstants[0], simulation.getModules()[0]),
-                new SwerveModuleIOSim(constants, constants.modules.moduleConstants[1], simulation.getModules()[1]),
-                new SwerveModuleIOSim(constants, constants.modules.moduleConstants[2], simulation.getModules()[2]),
-                new SwerveModuleIOSim(constants, constants.modules.moduleConstants[3], simulation.getModules()[3])
+                new SwerveModuleIOSim(constants, constants.modules.moduleConstants[0]),
+                new SwerveModuleIOSim(constants, constants.modules.moduleConstants[1]),
+                new SwerveModuleIOSim(constants, constants.modules.moduleConstants[2]),
+                new SwerveModuleIOSim(constants, constants.modules.moduleConstants[3])
             };
 
-            gyro = new Gyro(new GyroIOSim(simulation.getGyroSimulation(), constants.special.odometryThreadFrequency, constants.gyro.gyroInverted));
+            simulatedGyro = new GyroIOSim(constants.special.odometryThreadFrequency, constants.gyro.gyroInverted);
+            gyro = new Gyro(simulatedGyro);
         }
 
         if(constants.special.enableOdometryThread)
@@ -164,7 +147,7 @@ public class Swerve {
      * prevention deadband for {@link SwerveConstants.Special#autoLockFrames} consecutive calls,
      * this method locks the wheels in an X pattern via {@link #lockWheelsToX()} and resets
      * {@link #wantedSpeeds} instead of driving. On a real robot the final chassis speeds are
-     * discretized (see {@link ChassisSpeeds#discretize}) to compensate for the 20&nbsp;ms
+     * discretized (see {@link ChassisVelocities#discretize(double)}) to compensate for the 20&nbsp;ms
      * command loop before being converted to module states. This method is a no-op if the swerve
      * was constructed disabled (see {@link #get()}).
      *
@@ -176,7 +159,7 @@ public class Swerve {
             return;
 
         if (constants.special.enableAutoLock) {
-            if (input.toTranslation().getNorm() < constants.modules.jitterPreventionPercent * constants.speeds.maxSpeed && Math.abs(input.omegaRadiansPerSecond) < constants.modules.jitterPreventionPercent * constants.speeds.maxAngularVelocity)
+            if (input.toTranslation().getNorm() < constants.modules.jitterPreventionPercent * constants.speeds.maxSpeed && Math.abs(input.omega) < constants.modules.jitterPreventionPercent * constants.speeds.maxAngularVelocity)
                 amountOfZeroInputFrames++;
             else amountOfZeroInputFrames = 0;
 
@@ -194,22 +177,22 @@ public class Swerve {
                 maxForwardAcceleration,
                 maxSkidAcceleration,
                 constants.speeds.maxSpeed),
-            input.omegaRadiansPerSecond,
+            input.omega,
             input.fieldRelative);
 
         Translation2d clampedVel = wantedSpeeds.toTranslation();
         if (wantedSpeeds.getSpeed() > constants.speeds.speedLimit)
-            clampedVel = new Translation2d(constants.speeds.speedLimit, clampedVel.getAngle());
+            clampedVel = new Translation2d(constants.speeds.speedLimit, clampedVel.getAngle().orElse(Rotation2d.ZERO));
 
         wantedSpeeds = new SwerveSpeeds(clampedVel,
-            rotAccelerationLimit.calculate(MathUtil.clamp(wantedSpeeds.omegaRadiansPerSecond, -constants.speeds.rotationSpeedLimit, constants.speeds.rotationSpeedLimit)),
+            rotAccelerationLimit.calculate(Math.clamp(wantedSpeeds.omega, -constants.speeds.rotationSpeedLimit, constants.speeds.rotationSpeedLimit)),
             wantedSpeeds.fieldRelative);
 
         wantedSpeeds = wantedSpeeds.getAsRobotRelative(gyro.getYaw());
         if (Robot.isReal())
-            wantedSpeeds = new SwerveSpeeds(ChassisSpeeds.discretize(wantedSpeeds, 0.02 * constants.speeds.discretizeFactor), wantedSpeeds.fieldRelative);
+            wantedSpeeds = new SwerveSpeeds(wantedSpeeds.discretize(0.02 * constants.speeds.discretizeFactor), wantedSpeeds.fieldRelative);
 
-        setModuleStates(kinematics.toSwerveModuleStates(wantedSpeeds), constants.modules.openLoop, true);
+        setModuleStates(kinematics.toSwerveModuleVelocities(wantedSpeeds), constants.modules.openLoop, true);
     }
 
     /**
@@ -223,11 +206,11 @@ public class Swerve {
      * Puts all wheels/modules in X orientation to stop robot hard.
      */
     public void lockWheelsToX() {
-        setModuleStates(new SwerveModuleState[] {
-            new SwerveModuleState(0, Rotation2d.fromDegrees(45)),
-            new SwerveModuleState(0, Rotation2d.fromDegrees(-45)),
-            new SwerveModuleState(0, Rotation2d.fromDegrees(-45)),
-            new SwerveModuleState(0, Rotation2d.fromDegrees(45)),
+        setModuleStates(new SwerveModuleVelocity[] {
+            new SwerveModuleVelocity(0, Rotation2d.fromDegrees(45)),
+            new SwerveModuleVelocity(0, Rotation2d.fromDegrees(-45)),
+            new SwerveModuleVelocity(0, Rotation2d.fromDegrees(-45)),
+            new SwerveModuleVelocity(0, Rotation2d.fromDegrees(45)),
         }, constants.modules.openLoop, false);
     }
 
@@ -276,13 +259,14 @@ public class Swerve {
 
         if(constants.special.robotStartPose.getX() != -999) {
             RobotPose.get().setRobotPose(constants.special.robotStartPose);
-            constants.special.robotStartPose = new Pose2d(-999, -999, Rotation2d.kZero);
+            constants.special.robotStartPose = new Pose2d(-999, -999, Rotation2d.ZERO);
         }
 
         if (constants.special.enableOdometryThread) {
             updateOdometryThread();
         } else {
-            gyro.periodic();
+            if (simulatedGyro == null)
+                gyro.periodic();
 
             for (int i = 0; i < modules.length; i++) {
                 modules[i].periodic();
@@ -293,10 +277,12 @@ public class Swerve {
                 NinjasLogger.log("Swerve/Module " + moduleInputs[i].moduleNumber + "/Absolute Position", moduleInputs[i].absolutePosition);
             }
 
-            if (Robot.isReal())
-                RobotPose.get().addOdometryUpdate(getModulePositions(), gyro.getYawOffsetted());
-            else
-                RobotPose.get().setRobotPose(simulation.getSimulatedDriveTrainPose());
+            if (simulatedGyro != null) {
+                updateSimulatedGyro();
+                gyro.periodic();
+            }
+
+            RobotPose.get().addOdometryUpdate(getModulePositions(), gyro.getYawOffsetted());
         }
 
         NinjasLogger.log("Swerve/Current Velocity", getSpeeds().getAsFieldRelative());
@@ -312,8 +298,8 @@ public class Swerve {
             return;
         odometryUpdateFramesWithUpdate++;
 
-        gyro.periodic();
-        Rotation2d[] gyroYawArray = gyro.getOdometryYawPositions();
+        if (simulatedGyro == null)
+            gyro.periodic();
         for (int i = 0; i < modules.length; i++) {
             modules[i].periodic();
             moduleInputs[i] = modules[i].update();
@@ -323,6 +309,11 @@ public class Swerve {
             NinjasLogger.log("Swerve/Module " + moduleInputs[i].moduleNumber + "/Position", moduleInputs[i].position);
             NinjasLogger.log("Swerve/Module " + moduleInputs[i].moduleNumber + "/Absolute Position", moduleInputs[i].absolutePosition);
         }
+        if (simulatedGyro != null) {
+            updateSimulatedGyro();
+            gyro.periodic();
+        }
+        Rotation2d[] gyroYawArray = gyro.getOdometryYawPositions();
         odometryLock.unlock();
 
         if (Robot.isReal()) {
@@ -333,7 +324,7 @@ public class Swerve {
 
             for (int i = 0; i < sampleCount; i++) {
                 for (int j = 0; j < 4; j++) {
-                    odometryUpdateModulePositions[j].distanceMeters = moduleInputs[j].positions[i];
+                    odometryUpdateModulePositions[j].distance = moduleInputs[j].positions[i];
                     odometryUpdateModulePositions[j].angle = moduleInputs[j].angles[i];
                 }
 
@@ -344,9 +335,23 @@ public class Swerve {
                 NinjasLogger.log("Swerve/Odometry Thread/Samples/" + i + "/Timestamp", sampleTimestamps[i]);
             }
         } else
-            RobotPose.get().setRobotPose(simulation.getSimulatedDriveTrainPose());
+            RobotPose.get().addOdometryUpdate(getModulePositions(), gyro.getYawOffsetted());
 
         NinjasLogger.log("Swerve/Odometry Thread/Odometry Update Frames Percent", odometryUpdateFramesWithUpdate / (double) odometryUpdateFrames * 100);
+    }
+
+    /**
+     * Simulation only: turns the simulated gyro by however much the simulated modules rotated the
+     * chassis since the last call, using the swerve kinematics.
+     */
+    private void updateSimulatedGyro() {
+        SwerveModulePosition[] positions = new SwerveModulePosition[modules.length];
+        for (int i = 0; i < modules.length; i++)
+            positions[i] = moduleInputs[i].position.copy();
+
+        if (lastSimulatedModulePositions != null)
+            simulatedGyro.addYaw(Rotation2d.fromRadians(kinematics.toTwist2d(lastSimulatedModulePositions, positions).dtheta));
+        lastSimulatedModulePositions = positions;
     }
 
     /**
@@ -361,11 +366,12 @@ public class Swerve {
         return 50;
     }
 
-    private void setModuleStates(SwerveModuleState[] desiredStates, boolean isOpenLoop, boolean preventJittering) {
+    private void setModuleStates(SwerveModuleVelocity[] desiredStates, boolean isOpenLoop, boolean preventJittering) {
         if (disabled)
             return;
 
-        SwerveDriveKinematics.desaturateWheelSpeeds(desiredStates, constants.speeds.maxSpeed);
+        // 2027: returns a new desaturated array instead of modifying the given one
+        desiredStates = SwerveDriveKinematics.desaturateWheelVelocities(desiredStates, constants.speeds.maxSpeed);
 
         for (int i = 0; i < modules.length; i++)
             modules[i].setDesiredState(desiredStates[i], isOpenLoop, preventJittering);
@@ -374,11 +380,11 @@ public class Swerve {
     /**
      * @return State(Speed (m/s), Angle) of each swerve module
      */
-    public SwerveModuleState[] getModuleStates() {
+    public SwerveModuleVelocity[] getModuleStates() {
         if (disabled)
-            return new SwerveModuleState[0];
+            return new SwerveModuleVelocity[0];
 
-        SwerveModuleState[] states = new SwerveModuleState[4];
+        SwerveModuleVelocity[] states = new SwerveModuleVelocity[4];
         for (int i = 0; i < modules.length; i++)
             states[i] = moduleInputs[i].state;
         return states;
@@ -391,7 +397,7 @@ public class Swerve {
         if (disabled)
             return new SwerveSpeeds();
 
-        return new SwerveSpeeds(kinematics.toChassisSpeeds(getModuleStates()), false);
+        return new SwerveSpeeds(kinematics.toChassisVelocities(getModuleStates()), false);
     }
 
     /**

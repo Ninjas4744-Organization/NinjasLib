@@ -128,7 +128,7 @@ public class SubsystemConstants {
         .withGyro(new SwerveConstants.Gyro(5, false, SwerveConstants.Gyro.GyroType.Pigeon2))
         .withSpecial(new SwerveConstants.Special()
             .withRobotConfig(RobotConfig.fromGUISettings())
-            .withRobotStartPose(new Pose2d(3, 3, Rotation2d.kZero)));
+            .withRobotStartPose(new Pose2d(3, 3, Rotation2d.ZERO)));
 }
 ```
 
@@ -171,12 +171,13 @@ public class SwerveSubsystem extends SubsystemBase {
 ```
 
 הבנאי בודק את `Robot.isReal()` ובונה או מודולי `SwerveModuleIOReal` אמיתיים עם `GyroIONavX`/
-`GyroIOPigeon2`, או `SwerveDriveSimulation` של MapleSim עם מודולים וגירוסקופ מדומים - הקוד שלכם
-אף פעם לא צריך להבחין בעצמו בין אמיתי לסימולציה.
+`GyroIOPigeon2`, או מודולים מדומים (`DCMotorSim` של WPILib להנעה ולהיגוי) וגירוסקופ מדומה שמחושב
+מתנועת המודולים - הקוד שלכם אף פעם לא צריך להבחין בעצמו בין אמיתי לסימולציה. בסימולציה אין
+התנגשויות במגרש או החלקת גלגלים (ל-maple-sim עדיין אין גרסת 2027).
 
 ## נהיגה
 
-בכל לולאה, מזינים את התנועה הרצויה ל-`drive()` בתור `SwerveSpeeds` - תת-מחלקה של `ChassisSpeeds`
+בכל לולאה, מזינים את התנועה הרצויה ל-`drive()` בתור `SwerveSpeeds` - תת-מחלקה של `ChassisVelocities`
 של הספרייה, שנושאת גם דגל `fieldRelative`. זה נכתב ב-`periodic()` של סאבסיסטם השילדה (זו הצורה
 הפשוטה ביותר; גרסת ה-state machine ב-[איך מתחילים](../getting-started.md) קוראת במקום זה
 ל-`SwerveController.get().setControl(...)` מתוך פקודת מצב):
@@ -202,7 +203,7 @@ public class SwerveSubsystem extends SubsystemBase {
 
 `drive()` לא מפעיל את המהירויות המבוקשות ישירות - הוא מתייחס אליהן כ*יעד* שמצב פנימי מאיץ אליו,
 כשהוא כפוף להגבלות התאוצה והמהירות מ-`SwerveConstants`. זה מה שגורם לשילדה להרגיש חלקה גם עם קלט
-ג'ויסטיק עצבני. ברובוט אמיתי, מהירויות השילדה הסופיות גם עוברות דיסקרטיזציה (`ChassisSpeeds.discretize`)
+ג'ויסטיק עצבני. ברובוט אמיתי, מהירויות השילדה הסופיות גם עוברות דיסקרטיזציה (`ChassisVelocities.discretize`)
 כדי לתקן את לולאת הפקודות בת 20 מ"ש.
 
 נקודות כניסה שימושיות נוספות, שאפשר לקרוא להן מכל פקודה או שיטה של הסאבסיסטם:
@@ -245,7 +246,7 @@ double omega = SwerveController.get().lookAt(Rotation2d.fromDegrees(90));
 
 // להסתכל למיקום יעד יחסי למגרש (למשל, הספיקר), עם היסט אם המנגנון שצריך לכוון
 // הוא לא החזית של הרובוט:
-double omegaAtTarget = SwerveController.get().lookAt(targetPose, Rotation2d.kZero);
+double omegaAtTarget = SwerveController.get().lookAt(targetPose, Rotation2d.ZERO);
 
 // לנסוע ישר לכיוון נקודה:
 Translation2d velocityToTarget = SwerveController.get().pidTo(targetTranslation);

@@ -1,7 +1,7 @@
-package frc.lib.NinjasLib.commands;
+package first.lib.NinjasLib.commands;
 
-import edu.wpi.first.util.sendable.SendableBuilder;
-import edu.wpi.first.wpilibj2.command.Command;
+import org.wpilib.command2.Command;
+import org.wpilib.telemetry.TelemetryTable;
 
 /**
  * Wraps a command and runs it repeatedly, restarting it (calling {@code end()} then
@@ -110,15 +110,15 @@ public class LoopCommand extends Command {
     }
 
     /**
-     * Publishes the current repeat count under the {@code "repeat"} sendable property, in addition
-     * to the base {@link Command} sendable data.
+     * Logs the current repeat count under {@code "repeat"}, in addition to the base
+     * {@link Command} telemetry.
      *
-     * @param builder The sendable builder to publish to.
+     * @param table The telemetry table to log to.
      */
     @Override
-    public void initSendable(SendableBuilder builder) {
-        super.initSendable(builder);
+    public void logTo(TelemetryTable table) {
+        super.logTo(table);
 
-        builder.addIntegerProperty("repeat", () -> repeat, null);
+        table.log("repeat", repeat);
     }
 }

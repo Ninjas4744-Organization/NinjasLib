@@ -1,14 +1,17 @@
-package frc.lib.NinjasLib.swerve.constants;
+package first.lib.NinjasLib.swerve.constants;
+
+import org.wpilib.hardware.bus.CANPort;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.geometry.Translation2d;
+import org.wpilib.math.kinematics.SwerveDriveKinematics;
+import org.wpilib.math.system.DCMotor;
 
 import com.ctre.phoenix6.CANBus;
 import com.pathplanner.lib.config.RobotConfig;
-import edu.wpi.first.math.geometry.Pose2d;
-import edu.wpi.first.math.geometry.Rotation2d;
-import edu.wpi.first.math.geometry.Translation2d;
-import edu.wpi.first.math.kinematics.SwerveDriveKinematics;
-import edu.wpi.first.math.system.plant.DCMotor;
-import frc.lib.NinjasLib.controllers.Controller;
-import frc.lib.NinjasLib.controllers.constants.ControllerConstants;
+
+import first.lib.NinjasLib.controllers.Controller;
+import first.lib.NinjasLib.controllers.constants.ControllerConstants;
 
 /**
  * Top-level, builder-style configuration for a swerve drivetrain: physical chassis dimensions, speed
@@ -220,11 +223,11 @@ public class SwerveConstants {
         }
     }
 
-    /** Which gyro hardware to build (via {@code frc.lib.NinjasLib.swerve.gyro.Gyro}) and how to configure it. */
+    /** Which gyro hardware to build (via {@code first.lib.NinjasLib.swerve.gyro.Gyro}) and how to configure it. */
     public static class Gyro {
         /** Supported gyro hardware types. */
         public enum GyroType {
-            /** A NavX (AHRS) IMU connected over SPI. */
+            /** A Studica NavX3 IMU, connected over USB or CAN (see {@link #navXOverCAN}). */
             NavX,
             /** A CTRE Pigeon 2 IMU connected over CAN. */
             Pigeon2
@@ -233,8 +236,14 @@ public class SwerveConstants {
         /** Whether the gyro is navx or pigeon2 */
         public GyroType gyroType = GyroType.Pigeon2;
 
-        /** ID of robot in CAN bus. Only if using pigeon2 and not navx */
+        /** CAN ID of the gyro. Used by a Pigeon2, or by a NavX when {@link #navXOverCAN} is set */
         public int gyroID = 5;
+
+        /** Whether a NavX is connected over CAN (using {@link #gyroID} and {@link #navXCANPort}) instead of USB */
+        public boolean navXOverCAN = false;
+
+        /** The SystemCore CAN port a CAN NavX is wired to */
+        public CANPort navXCANPort = CANPort.CAN_S0;
 
         /** Whether to invert the input from the gyro */
         public boolean gyroInverted = false;
@@ -294,6 +303,34 @@ public class SwerveConstants {
             this.gearRatioLevel = gearRatioLevel;
             return this;
         }
+
+        /** Wheel radius used by the simulation, meters (4 inch wheels) */
+        public double wheelRadius = 0.0508;
+
+        /** Rotational inertia of the steer mechanism, kg*m^2 */
+        public double steerInertia = 0.004;
+
+        /**
+         * @return the drive gear reduction for {@link #swerveType} at {@link #gearRatioLevel} (L1 = 1),
+         *         matching the SDS published ratios
+         */
+        public double getDriveGearRatio() {
+            double[] ratios = switch (swerveType) {
+                case Mark4 -> new double[] {8.14, 6.75, 6.12, 5.14};
+                case Mark4i -> new double[] {8.14, 6.75, 6.12};
+                case Mark4n -> new double[] {7.13, 5.9, 5.36};
+            };
+            return ratios[Math.clamp(gearRatioLevel - 1, 0, ratios.length - 1)];
+        }
+
+        /** @return the steer gear reduction for {@link #swerveType}, matching the SDS published ratios */
+        public double getSteerGearRatio() {
+            return switch (swerveType) {
+                case Mark4 -> 12.8;
+                case Mark4i -> 150.0 / 7.0;
+                case Mark4n -> 18.75;
+            };
+        }
     }
 
     /** Less commonly changed options: odometry threading, PathPlanner robot config, starting pose, CAN bus, and auto-lock. */
@@ -308,10 +345,10 @@ public class SwerveConstants {
         public RobotConfig robotConfig;
 
         /** The starting position of the robot */
-        public Pose2d robotStartPose = new Pose2d(3, 3, Rotation2d.kZero);
+        public Pose2d robotStartPose = new Pose2d(3, 3, Rotation2d.ZERO);
 
-        /** The name of the canbus the swerve is running on. 'rio' by default if CANivore is not present */
-        public CANBus CANBus = com.ctre.phoenix6.CANBus.roboRIO();
+        /** The CAN bus the swerve is running on. The SystemCore's default CAN bus unless a CANivore (or another port) is set */
+        public CANBus CANBus = new CANBus();
 
         /** Whether to automatically lock swerve wheels to X after certain amount of zero input frames */
         public boolean enableAutoLock = false;

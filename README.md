@@ -2,7 +2,7 @@
 
 **NinjasLib** is an FRC (*FIRST* Robotics Competition) library built by **Ninjas #4744** on top of **WPILib**. It provides a reusable, opinionated set of building blocks — swerve drive, vision-based localization, motor controller wrappers, a state machine, logged I/O layers, and utility commands — so that a new season's robot code can be assembled quickly instead of rewritten from scratch every year.
 
-The library is written entirely in Java and is designed to be dropped straight into a WPILib robot project as source code (rather than consumed as a compiled vendor dependency), living under the `frc.lib.NinjasLib` package.
+The library is written entirely in Java and is designed to be dropped straight into a WPILib robot project as source code (rather than consumed as a compiled vendor dependency), living under the `first.lib.NinjasLib` package.
 
 ## What it is
 
@@ -101,24 +101,24 @@ General rules of thumb when searching for something:
 
 ## How to use / implement in a robot project
 
-NinjasLib is intended to be pulled into your robot project as source, using **git submodules**, so it lives under your project's `src/main/java/frc/lib/NinjasLib` and matches its `frc.lib.NinjasLib` package structure exactly.
+NinjasLib is intended to be pulled into your robot project as source, using **git submodules**, so it lives under your project's `src/main/java/first/lib/NinjasLib` and matches its `first.lib.NinjasLib` package structure exactly.
 
 ### 1. Add NinjasLib as a submodule
 
 From the root of your robot code repository:
 
 ```bash
-git submodule add https://github.com/Ninjas4744-Organization/NinjasLib.git src/main/java/frc/lib/NinjasLib
+git submodule add https://github.com/Ninjas4744-Organization/NinjasLib.git src/main/java/first/lib/NinjasLib
 git submodule update --init --recursive
 ```
 
 If you need a specific season's branch (e.g. `2026`):
 
 ```bash
-cd src/main/java/frc/lib/NinjasLib
+cd src/main/java/first/lib/NinjasLib
 git checkout 2026
 cd ../../../../../..
-git add src/main/java/frc/lib/NinjasLib
+git add src/main/java/first/lib/NinjasLib
 git commit -m "Add NinjasLib as a submodule"
 ```
 
@@ -141,26 +141,28 @@ git submodule update --init --recursive
 To pull the latest changes from NinjasLib into your project:
 
 ```bash
-cd src/main/java/frc/lib/NinjasLib
+cd src/main/java/first/lib/NinjasLib
 git pull origin 2026
 cd ../../../../../..
-git add src/main/java/frc/lib/NinjasLib
+git add src/main/java/first/lib/NinjasLib
 git commit -m "Update NinjasLib"
 ```
 
 ### 4. Dependencies
 
-NinjasLib code relies on the vendor libraries used inside it (WPILib, and depending on which modules you use: CTRE Phoenix 6, REVLib, PhotonLib, and AdvantageKit/`littletonrobotics`). Make sure the corresponding vendor dependency JSONs are installed in your project through WPILib's VS Code extension (**WPILib: Manage Vendor Libraries → Install new libraries (online)**) before building, matching whichever controller/vision modules you actually use.
+NinjasLib code relies on the vendor libraries used inside it (WPILib, and depending on which modules you use: CTRE Phoenix 6, REVLib, StudicaLib, PathPlannerLib and DogLog). Make sure the corresponding vendor dependency JSONs are installed in your project through WPILib's VS Code extension (**WPILib: Manage Vendor Libraries → Install new libraries (online)**) before building, matching whichever controller/vision modules you actually use.
+
+> **WPILib 2027 alpha:** PhotonLib and CTRE Phoenix 5 (TalonSRX/VictorSPX) have no build for the 2027 alpha yet. Their NinjasLib classes are excluded in `build.gradle` (`sourceSets` → `exclude`) and loaded by reflection, so the rest of the library builds without them. When 2027 versions come out, add the vendordeps and delete the matching `exclude` lines.
 
 ### 5. Using a module in your robot code
 
 Once the submodule is in place, import the module(s) you need like any other class in your project, since it shares your project's package root:
 
 ```java
-import frc.lib.NinjasLib.swerve.Swerve;
-import frc.lib.NinjasLib.swerve.constants.SwerveConstants;
-import frc.lib.NinjasLib.localization.vision.Vision;
-import frc.lib.NinjasLib.statemachine.StateMachineBase;
+import first.lib.NinjasLib.swerve.Swerve;
+import first.lib.NinjasLib.swerve.constants.SwerveConstants;
+import first.lib.NinjasLib.localization.vision.Vision;
+import first.lib.NinjasLib.statemachine.StateMachineBase;
 ```
 
 Typical setup pattern:
@@ -176,9 +178,9 @@ Typical setup pattern:
 If you ever need to remove NinjasLib from a project:
 
 ```bash
-git submodule deinit -f src/main/java/frc/lib/NinjasLib
-git rm -f src/main/java/frc/lib/NinjasLib
-rm -rf .git/modules/src/main/java/frc/lib/NinjasLib
+git submodule deinit -f src/main/java/first/lib/NinjasLib
+git rm -f src/main/java/first/lib/NinjasLib
+rm -rf .git/modules/src/main/java/first/lib/NinjasLib
 ```
 
 ---

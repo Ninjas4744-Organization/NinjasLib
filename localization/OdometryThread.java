@@ -1,10 +1,9 @@
-package frc.lib.NinjasLib.localization;
+package first.lib.NinjasLib.localization;
 
 import com.ctre.phoenix6.BaseStatusSignal;
 import com.ctre.phoenix6.StatusSignal;
-import edu.wpi.first.units.measure.Angle;
-import edu.wpi.first.wpilibj.RobotController;
-import frc.lib.NinjasLib.swerve.Swerve;
+
+import first.lib.NinjasLib.swerve.Swerve;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -13,6 +12,9 @@ import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.DoubleSupplier;
+
+import org.wpilib.system.RobotController;
+import org.wpilib.units.measure.Angle;
 
 /**
  * A singleton background thread that samples odometry-relevant signals (CTRE Phoenix status signals
@@ -165,7 +167,7 @@ public class OdometryThread extends Thread {
                 // Sample timestamp is current FPGA time minus average CAN latency
                 //     Default timestamps from Phoenix are NOT compatible with
                 //     FPGA timestamps, this solution is imperfect but close
-                double timestamp = RobotController.getFPGATime() / 1e6;
+                double timestamp = RobotController.getTime() / 1e6;
                 double totalLatency = 0.0;
                 for (BaseStatusSignal signal : phoenixSignals) {
                     totalLatency += signal.getTimestamp().getLatency();

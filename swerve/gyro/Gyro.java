@@ -1,8 +1,9 @@
-package frc.lib.NinjasLib.swerve.gyro;
+package first.lib.NinjasLib.swerve.gyro;
 
-import edu.wpi.first.math.geometry.Rotation2d;
-import edu.wpi.first.math.geometry.Translation3d;
-import frc.lib.NinjasLib.util.NinjasLogger;
+import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.geometry.Translation3d;
+
+import first.lib.NinjasLib.util.NinjasLogger;
 
 /**
  * Wraps a {@link GyroIO} implementation to give the rest of the robot code a single, hardware-agnostic

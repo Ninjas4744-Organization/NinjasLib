@@ -1,29 +1,32 @@
-package frc.lib.NinjasLib.localization.vision;
+package first.lib.NinjasLib.localization.vision;
 
-import edu.wpi.first.math.Pair;
-import edu.wpi.first.math.geometry.Transform3d;
-import frc.lib.NinjasLib.util.NinjasLogger;
-import frc.robot.Robot;
-import org.photonvision.simulation.VisionSystemSim;
+import org.wpilib.util.Pair;
+import org.wpilib.math.geometry.Transform3d;
+import first.lib.NinjasLib.util.NinjasLogger;
+import first.robot.Robot;
 
 import java.util.*;
 
 /**
  * Top-level manager that aggregates every {@link VisionCameraIO} on the robot (any mix of
- * {@link LimelightVisionCameraIO}, {@link PhotonVisionCameraIO} and, in simulation,
- * {@link PhotonVisionSimCameraIO}) behind one API. Construct it once from a {@link VisionConstants}
+ * {@link LimelightVisionCameraIO}, {@code PhotonVisionCameraIO} and, in simulation,
+ * {@code PhotonVisionSimCameraIO}) behind one API. Construct it once from a {@link VisionConstants}
  * describing the cameras, register it with {@link #setInstance(Vision)}, call {@link #periodic()}
  * every robot loop to pull fresh pose estimates, and read results back through the {@code getX}
  * accessors or {@link #getVisionOutputs()}.
  * <p>
  * If the supplied {@link VisionConstants} is incomplete, this class disables itself rather than
  * throwing: every accessor then returns a harmless default and {@link #periodic()} becomes a no-op.
+ * <p>
+ * 2027 note: PhotonVision cameras and simulated vision need PhotonLib, which has no WPILib 2027
+ * alpha 8 build yet (see {@link PhotonVisionSupport}). Without it, PhotonVision cameras are skipped
+ * with a logged warning, and no cameras are simulated.
  */
 public class Vision {
 	private static Vision instance;
 	private HashMap<String, VisionCameraIO> cameras;
 	private HashMap<String, VisionOutput[]> outputs;
-	private VisionSystemSim sim;
+	private Optional<PhotonVisionSupport> photonVision;
 	private VisionConstants constants;
 	private boolean disabled = false;
 
@@ -74,27 +77,30 @@ public class Vision {
 		String[] camerasNames = constants.cameras.keySet().toArray(new String[0]);
 
 		this.constants = constants;
-		if (Robot.isSimulation()) {
-			sim = new VisionSystemSim("main");
-			sim.addAprilTags(constants.fieldLayoutGetter.getFieldLayout(List.of()).get());
-		}
+		photonVision = PhotonVisionSupport.load(constants);
 
 		cameras = new HashMap<>();
 		outputs = new HashMap<>();
 		for (int i = 0; i < constants.cameras.size(); i++) {
 			Pair<Transform3d, VisionConstants.CameraType> cameraInfo = constants.cameras.get(camerasNames[i]);
 
+			VisionCameraIO camera = null;
 			if (Robot.isReal()) {
-				if (cameraInfo.getSecond() == VisionConstants.CameraType.PhotonVision)
-					cameras.put(camerasNames[i], new PhotonVisionCameraIO(camerasNames[i], cameraInfo.getFirst(), constants));
-				else
-					cameras.put(camerasNames[i], new LimelightVisionCameraIO(camerasNames[i], cameraInfo.getFirst(), constants));
-			} else {
-				PhotonVisionSimCameraIO cam = new PhotonVisionSimCameraIO(camerasNames[i], cameraInfo.getFirst(), constants);
-				cameras.put(camerasNames[i], cam);
-				sim.addCamera(cam.getSim(), cameraInfo.getFirst());
+				if (cameraInfo.getSecond() == VisionConstants.CameraType.Limelight)
+					camera = new LimelightVisionCameraIO(camerasNames[i], cameraInfo.getFirst(), constants);
+				else if (photonVision.isPresent())
+					camera = photonVision.get().createCamera(camerasNames[i], cameraInfo.getFirst(), constants);
+			} else if (photonVision.isPresent()) {
+				camera = photonVision.get().createSimCamera(camerasNames[i], cameraInfo.getFirst(), constants);
 			}
 
+			if (camera == null) {
+				NinjasLogger.logEventImportant("Vision camera " + camerasNames[i] + " skipped: "
+					+ (Robot.isReal() ? "PhotonVision" : "Simulated vision") + " needs PhotonLib, which isn't in this build.");
+				continue;
+			}
+
+			cameras.put(camerasNames[i], camera);
 			outputs.put(camerasNames[i], new VisionOutput[0]);
 		}
 	}
@@ -121,7 +127,7 @@ public class Vision {
 		}
 
 		if (Robot.isSimulation())
-			sim.update(constants.robotPoseSupplier.get());
+			photonVision.ifPresent(photon -> photon.updateSim(constants.robotPoseSupplier.get()));
 	}
 
 	/**

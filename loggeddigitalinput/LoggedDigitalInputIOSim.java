@@ -1,4 +1,4 @@
-package frc.lib.NinjasLib.loggeddigitalinput;
+package first.lib.NinjasLib.loggeddigitalinput;
 
 import java.util.function.BooleanSupplier;
 

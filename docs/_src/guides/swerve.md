@@ -133,7 +133,7 @@ public class SubsystemConstants {
         .withGyro(new SwerveConstants.Gyro(5, false, SwerveConstants.Gyro.GyroType.Pigeon2))
         .withSpecial(new SwerveConstants.Special()
             .withRobotConfig(RobotConfig.fromGUISettings())
-            .withRobotStartPose(new Pose2d(3, 3, Rotation2d.kZero)));
+            .withRobotStartPose(new Pose2d(3, 3, Rotation2d.ZERO)));
 }
 ```
 
@@ -177,13 +177,14 @@ public class SwerveSubsystem extends SubsystemBase {
 ```
 
 The constructor inspects `Robot.isReal()` and builds either real `SwerveModuleIOReal` modules with a
-`GyroIONavX`/`GyroIOPigeon2`, or a MapleSim `SwerveDriveSimulation` with simulated modules and gyro —
-your code never needs to branch on real-vs-sim itself.
+`GyroIONavX`/`GyroIOPigeon2`, or simulated modules (WPILib `DCMotorSim`s for drive and steer) and a
+simulated gyro integrated from the modules' motion — your code never needs to branch on real-vs-sim
+itself. The simulation has no field collisions or wheel slip (maple-sim has no 2027 build yet).
 
 ## Driving
 
 Every loop, feed the wanted motion into `drive()` as a `SwerveSpeeds` — the library's own
-`ChassisSpeeds` subclass that additionally carries a `fieldRelative` flag. This goes in the drivetrain
+`ChassisVelocities` subclass that additionally carries a `fieldRelative` flag. This goes in the drivetrain
 subsystem's `periodic()` (this is the simplest form; the state-machine version in
 [Getting Started](../getting-started.md) calls `SwerveController.get().setControl(...)` from a state
 command instead):
@@ -210,7 +211,7 @@ public class SwerveSubsystem extends SubsystemBase {
 `drive()` does not apply your requested speeds directly — it treats them as a *target* that internal
 state accelerates towards, clamped by the acceleration and speed limits from `SwerveConstants`. This
 is what makes the drivetrain feel smooth even with a twitchy joystick input. On a real robot, the
-final chassis speeds are also discretized (`ChassisSpeeds.discretize`) to correct for the 20&nbsp;ms
+final chassis speeds are also discretized (`ChassisVelocities.discretize`) to correct for the 20&nbsp;ms
 command loop.
 
 Other useful entry points, callable from any command or subsystem method:
@@ -254,7 +255,7 @@ double omega = SwerveController.get().lookAt(Rotation2d.fromDegrees(90));
 
 // Face a field-relative target pose (e.g. the speaker), with an offset if the
 // mechanism that needs to aim isn't the robot's front:
-double omegaAtTarget = SwerveController.get().lookAt(targetPose, Rotation2d.kZero);
+double omegaAtTarget = SwerveController.get().lookAt(targetPose, Rotation2d.ZERO);
 
 // Drive straight towards a point:
 Translation2d velocityToTarget = SwerveController.get().pidTo(targetTranslation);

@@ -1,9 +1,9 @@
-package frc.lib.NinjasLib.swerve;
+package first.lib.NinjasLib.swerve;
 
-import edu.wpi.first.math.MathUtil;
-import edu.wpi.first.math.geometry.Rotation2d;
-import edu.wpi.first.math.geometry.Translation2d;
-import edu.wpi.first.math.kinematics.SwerveModuleState;
+import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.geometry.Translation2d;
+import org.wpilib.math.kinematics.SwerveModuleVelocity;
+
 
 /** Stateless math helpers for swerve module optimization and acceleration-limited velocity stepping. */
 public class SwerveUtils {
@@ -15,7 +15,7 @@ public class SwerveUtils {
      * @param currentAngle the module's current steer angle
      * @return an equivalent state reachable via the shortest rotation from {@code currentAngle}
      */
-    public static SwerveModuleState optimizeModuleState(SwerveModuleState desiredState, Rotation2d currentAngle) {
+    public static SwerveModuleVelocity optimizeModuleState(SwerveModuleVelocity desiredState, Rotation2d currentAngle) {
         double currentDegrees = currentAngle.getDegrees();
         double targetDegrees = desiredState.angle.getDegrees();
 
@@ -26,10 +26,10 @@ public class SwerveUtils {
 
         if (Math.abs(delta) > 90) {
             targetDegrees += delta > 0 ? -180 : 180;
-            desiredState = new SwerveModuleState(-desiredState.speedMetersPerSecond, Rotation2d.fromDegrees(targetDegrees));
+            desiredState = new SwerveModuleVelocity(-desiredState.velocity, Rotation2d.fromDegrees(targetDegrees));
         }
 
-        return new SwerveModuleState(desiredState.speedMetersPerSecond, Rotation2d.fromDegrees((targetDegrees + 360) % 360));
+        return new SwerveModuleVelocity(desiredState.velocity, Rotation2d.fromDegrees((targetDegrees + 360) % 360));
     }
 
     /**
@@ -114,7 +114,7 @@ public class SwerveUtils {
             velocityDirection = desiredVelocity.div(desiredNorm);
 
         // Compute max allowed acceleration in the current velocity direction
-        double forwardMaxAccel = maxForwardAcceleration * (1 - MathUtil.clamp(currentVelocity.getNorm() / maxVelocity, 0, 1));
+        double forwardMaxAccel = maxForwardAcceleration * (1 - Math.clamp(currentVelocity.getNorm() / maxVelocity, 0, 1));
 
         // Compute wanted acceleration
         Translation2d wantedAccel = desiredVelocity.minus(currentVelocity).div(0.02);

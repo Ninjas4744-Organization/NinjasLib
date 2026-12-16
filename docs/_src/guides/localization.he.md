@@ -43,7 +43,7 @@ RobotPose.get().getDistance(targetPose);      // מטרים, רובוט ליעד
 RobotPose.get().getTransform(targetPose);     // dx, dy, dtheta, יחסי למגרש
 RobotPose.get().getRotation();                // כיוון נוכחי יחסי למגרש
 RobotPose.get().setRobotPose(knownPose);      // למשל בתחילת אוטונומי, ממיקום התחלה ידוע
-RobotPose.get().resetGyro(Rotation2d.kZero);  // איפוס כיוון במקום, תוך שמירה על התזוזה הנוכחית
+RobotPose.get().resetGyro(Rotation2d.ZERO);  // איפוס כיוון במקום, תוך שמירה על התזוזה הנוכחית
 ```
 
 ## `Vision`
@@ -52,7 +52,7 @@ RobotPose.get().resetGyro(Rotation2d.kZero);  // איפוס כיוון במקו�
 
 ```java
 public static final VisionConstants kVision = new VisionConstants()
-    .withFieldLayoutGetter(ignoredTags -> Optional.of(AprilTagFieldLayout.loadField(AprilTagFields.k2025Reefscape)))
+    .withFieldLayoutGetter(ignoredTags -> Optional.of(Field.loadField(Fields.FRC_2026_REBUILT_WELDED)))
     .withRobotPoseSupplier(() -> RobotPose.get().getRobotPose())
     .withPhotonVision("FrontCam", new Transform3d(/* היסט רובוט-למצלמה */))
     .withLimelight("limelight-back");
@@ -62,7 +62,9 @@ Vision.setInstance(new Vision(kVision));
 
 אם `cameras`, `fieldLayoutGetter`, או `robotPoseSupplier` חסרים, `Vision` מנטרלת את עצמה לגמרי
 במקום להיבנות חלקית - כל accessor אז מחזיר ברירת מחדל בלתי מזיקה ו-`periodic()` הוא no-op, כך
-שרובוט שעדיין לא חיווט ראייה ממוחשבת לא צריך טיפול מיוחד במקום אחר. בסימולציה, `Vision` גם בונה
+שרובוט שעדיין לא חיווט ראייה ממוחשבת לא צריך טיפול מיוחד במקום אחר. (מצלמות PhotonVision צריכות
+גרסת 2027 של PhotonLib; עד שתצא הן מדולגות עם אזהרה בלוג, ושאר הפסקה רלוונטי אחרי שמחזירים אותן.)
+בסימולציה, `Vision` גם בונה
 `VisionSystemSim` שנזרע מ-`fieldLayoutGetter` ומקדם אותו מ-`robotPoseSupplier` בכל לולאה, כך
 שמצלמות מדומות רואות AprilTags בהתאמה למיקום המדומה של הרובוט.
 
@@ -79,7 +81,7 @@ public void robotPeriodic() {
 
 ```java
 for (VisionOutput output : Vision.get().getVisionOutputs()) {
-    RobotPose.get().addVisionUpdate(output, Timer.getFPGATimestamp());
+    RobotPose.get().addVisionUpdate(output, Timer.getTimestamp());
 }
 ```
 
@@ -124,6 +126,6 @@ public void robotPeriodic() {
     Vision.get().periodic();  // בודק מצלמות
 
     for (VisionOutput output : Vision.get().getVisionOutputs())
-        RobotPose.get().addVisionUpdate(output, Timer.getFPGATimestamp());
+        RobotPose.get().addVisionUpdate(output, Timer.getTimestamp());
 }
 ```

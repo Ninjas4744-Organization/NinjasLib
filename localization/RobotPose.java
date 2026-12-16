@@ -1,25 +1,27 @@
-package frc.lib.NinjasLib.localization;
+package first.lib.NinjasLib.localization;
 
-import edu.wpi.first.hal.AllianceStationID;
-import edu.wpi.first.math.Matrix;
-import edu.wpi.first.math.VecBuilder;
-import edu.wpi.first.math.Vector;
-import edu.wpi.first.math.geometry.Pose2d;
-import edu.wpi.first.math.geometry.Rotation2d;
-import edu.wpi.first.math.geometry.Transform2d;
-import edu.wpi.first.math.geometry.Translation2d;
-import edu.wpi.first.math.kinematics.SwerveDriveKinematics;
-import edu.wpi.first.math.kinematics.SwerveModulePosition;
-import edu.wpi.first.math.numbers.N1;
-import edu.wpi.first.math.numbers.N3;
-import edu.wpi.first.wpilibj.DriverStation;
-import edu.wpi.first.wpilibj.simulation.DriverStationSim;
-import frc.lib.NinjasLib.localization.vision.VisionOutput;
-import frc.lib.NinjasLib.util.NinjasLogger;
-import frc.lib.NinjasLib.swerve.Swerve;
-import frc.robot.Robot;
 
 import java.util.Optional;
+import java.util.OptionalInt;
+
+import org.wpilib.driverstation.Alliance;
+import org.wpilib.driverstation.MatchState;
+import org.wpilib.hardware.hal.AllianceStationID;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.geometry.Transform2d;
+import org.wpilib.math.geometry.Translation2d;
+import org.wpilib.math.kinematics.SwerveDriveKinematics;
+import org.wpilib.math.kinematics.SwerveModulePosition;
+import org.wpilib.math.linalg.Matrix;
+import org.wpilib.math.numbers.N1;
+import org.wpilib.math.numbers.N3;
+import org.wpilib.simulation.DriverStationSim;
+
+import first.lib.NinjasLib.localization.vision.VisionOutput;
+import first.lib.NinjasLib.swerve.Swerve;
+import first.lib.NinjasLib.util.NinjasLogger;
+import first.robot.Robot;
 
 /**
  * The robot's single source of truth for "where am I on the field". This is a singleton facade
@@ -197,8 +199,8 @@ public class RobotPose {
 
     /**
      * Resets both the vision-fused and odometry-only pose estimates to the given pose (e.g. when
-     * placing the robot at a known starting position, or applying a full pose correction). On a real
-     * robot this keeps the current gyro yaw; in simulation, module positions are reset to zero.
+     * placing the robot at a known starting position, or applying a full pose correction), keeping
+     * the current gyro yaw. Works the same in simulation, since the simulated swerve runs real odometry.
      *
      * @param pose The pose to set the robot pose to.
      */
@@ -206,22 +208,8 @@ public class RobotPose {
         if (disabled)
             return;
 
-        if (Robot.isReal()){
-            poseEstimator.resetPose(pose);
-            odometryOnlyEstimator.resetPose(pose);
-        } else {
-            poseEstimator.resetPosition(Swerve.get().getGyro().getYaw(), new SwerveModulePosition[]{
-                new SwerveModulePosition(0, Rotation2d.fromDegrees(0)),
-                new SwerveModulePosition(0, Rotation2d.fromDegrees(0)),
-                new SwerveModulePosition(0, Rotation2d.fromDegrees(0)),
-                new SwerveModulePosition(0, Rotation2d.fromDegrees(0))}, pose);
-
-            odometryOnlyEstimator.resetPosition(Swerve.get().getGyro().getYaw(), new SwerveModulePosition[]{
-                    new SwerveModulePosition(0, Rotation2d.fromDegrees(0)),
-                    new SwerveModulePosition(0, Rotation2d.fromDegrees(0)),
-                    new SwerveModulePosition(0, Rotation2d.fromDegrees(0)),
-                    new SwerveModulePosition(0, Rotation2d.fromDegrees(0))}, pose);
-        }
+        poseEstimator.resetPose(pose);
+        odometryOnlyEstimator.resetPose(pose);
 
         NinjasLogger.log("Robot Pose", getRobotPose());
     }
@@ -236,15 +224,7 @@ public class RobotPose {
         if (disabled)
             return;
 
-        if (Robot.isReal()){
-            odometryOnlyEstimator.resetPosition(Swerve.get().getGyro().getYawOffsetted(), Swerve.get().getModulePositions(), pose);
-        } else {
-            odometryOnlyEstimator.resetPosition(Swerve.get().getGyro().getYawOffsetted(), new SwerveModulePosition[]{
-                new SwerveModulePosition(0, Rotation2d.fromDegrees(0)),
-                new SwerveModulePosition(0, Rotation2d.fromDegrees(0)),
-                new SwerveModulePosition(0, Rotation2d.fromDegrees(0)),
-                new SwerveModulePosition(0, Rotation2d.fromDegrees(0))}, pose);
-        }
+        odometryOnlyEstimator.resetPosition(Swerve.get().getGyro().getYawOffsetted(), Swerve.get().getModulePositions(), pose);
 
         NinjasLogger.log("Robot Pose", getRobotPose());
     }
@@ -356,18 +336,34 @@ public class RobotPose {
     /**
      * @return Whether the robot is in the blue alliance or the red alliance
      */
-    public static Optional<DriverStation.Alliance> getAlliance() {
+    public static Optional<Alliance> getAlliance() {
         return Robot.isSimulation()
             ? (DriverStationSim.getAllianceStationId().ordinal() > 3
-            ? Optional.of(DriverStation.Alliance.Blue)
-            : Optional.of(DriverStation.Alliance.Red))
-            : DriverStation.getAlliance();
+            ? Optional.of(Alliance.BLUE)
+            : Optional.of(Alliance.RED))
+            : MatchState.getAlliance();
     }
 
     /**
-     * @return Which driver station the robot is in
+     * @return Which driver station the robot is in, or {@link AllianceStationID#UNKNOWN} if the
+     *         alliance or station number isn't known yet
      */
     public static AllianceStationID getAllianceStation() {
-        return Robot.isSimulation() ? DriverStationSim.getAllianceStationId() : DriverStation.getRawAllianceStation();
+        if (Robot.isSimulation())
+            return DriverStationSim.getAllianceStationId();
+
+        // 2027: there is no raw station getter; MatchState gives the alliance and the station number (1-3).
+        Optional<Alliance> alliance = MatchState.getAlliance();
+        OptionalInt location = MatchState.getLocation();
+        if (alliance.isEmpty() || location.isEmpty())
+            return AllianceStationID.UNKNOWN;
+
+        boolean red = alliance.get() == Alliance.RED;
+        return switch (location.getAsInt()) {
+            case 1 -> red ? AllianceStationID.RED_1 : AllianceStationID.BLUE_1;
+            case 2 -> red ? AllianceStationID.RED_2 : AllianceStationID.BLUE_2;
+            case 3 -> red ? AllianceStationID.RED_3 : AllianceStationID.BLUE_3;
+            default -> AllianceStationID.UNKNOWN;
+        };
     }
 }

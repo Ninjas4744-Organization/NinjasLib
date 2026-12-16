@@ -36,15 +36,15 @@ NinjasLogger.logEventImportant("Vision instance not set.");
 
 ```java
 // פעם אחת, בזמן ההגדרה (אחרי שה-AutoBuilder.configure(...) של PathPlanner עצמו כבר נקרא):
-SendableChooser<String> autoChooser = NinjasAutoBuilder.buildAutoChooser("MyDefaultAuto");
-SmartDashboard.putData("Auto Chooser", autoChooser);
+Selectable<String> autoChooser = NinjasAutoBuilder.buildAutoChooser("MyDefaultAuto");
+Tunables.publish("Auto Chooser", autoChooser);
 
 // ב-autonomousInit():
 String chosenAuto = autoChooser.getSelected();
 if (!chosenAuto.isEmpty()) {
-    boolean shouldMirror = RobotPose.getAlliance().orElse(Alliance.Blue) == Alliance.Red;
+    boolean shouldMirror = RobotPose.getAlliance().orElse(Alliance.BLUE) == Alliance.RED;
     PathPlannerAuto auto = NinjasAutoBuilder.buildAuto(chosenAuto, shouldMirror);
-    auto.schedule();
+    CommandScheduler.getInstance().schedule(auto);
 }
 ```
 

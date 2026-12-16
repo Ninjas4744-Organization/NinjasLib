@@ -4,7 +4,8 @@
 followers): percent-output, position, and velocity control, plus encoder/current/limit-switch
 readback. Write your subsystem against `Controller`'s API once, and the same code drives a real
 TalonFX, SparkMax, TalonSRX, VictorSPX, or a pure-software simulation, depending only on which
-`ControllerType` you pick and whether `Robot.isReal()`.
+`ControllerType` you pick and whether `Robot.isReal()`. (TalonSRX/VictorSPX need Phoenix 5, which has
+no 2027 build yet; see [Getting Started](../getting-started.md).)
 
 ## Creating a controller
 

@@ -1,18 +1,19 @@
-package frc.lib.NinjasLib.swerve.gyro;
+package first.lib.NinjasLib.swerve.gyro;
 
 import com.ctre.phoenix6.BaseStatusSignal;
 import com.ctre.phoenix6.CANBus;
 import com.ctre.phoenix6.StatusSignal;
 import com.ctre.phoenix6.hardware.Pigeon2;
-import edu.wpi.first.math.geometry.Rotation2d;
-import edu.wpi.first.units.Units;
-import edu.wpi.first.units.measure.Angle;
-import frc.lib.NinjasLib.util.NinjasLogger;
-import frc.lib.NinjasLib.localization.OdometryThread;
+
+import first.lib.NinjasLib.localization.OdometryThread;
+import first.lib.NinjasLib.util.NinjasLogger;
 
 import java.util.Queue;
 
-import static edu.wpi.first.units.Units.Radians;
+import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.units.Units;
+import org.wpilib.units.measure.Angle;
+
 
 /**
  * {@link GyroIO} implementation for a CTRE Pigeon 2 IMU over CAN. Registers its yaw signal with the
@@ -24,7 +25,7 @@ public class GyroIOPigeon2 implements GyroIO{
     private Queue<Double> yawPositionQueue;
     private Queue<Double> yawTimestampQueue;
     private boolean inverted;
-    private Rotation2d yawOffset = Rotation2d.kZero;
+    private Rotation2d yawOffset = Rotation2d.ZERO;
 
     /**
      * @param id the Pigeon 2's CAN ID
@@ -85,7 +86,7 @@ public class GyroIOPigeon2 implements GyroIO{
 
         if (inverted)
             yaw = yaw.unaryMinus();
-        yawOffset = yawOffset.plus(Rotation2d.fromRadians(this.yaw.getValue().in(Radians)).minus(yaw));
+        yawOffset = yawOffset.plus(Rotation2d.fromRadians(this.yaw.getValue().in(Units.Radians)).minus(yaw));
         pigeon.setYaw(yaw.getDegrees(), 0);
     }
 }

@@ -1,13 +1,13 @@
-package frc.lib.NinjasLib.statemachine;
+package first.lib.NinjasLib.statemachine;
 
-import edu.wpi.first.units.measure.Time;
-import edu.wpi.first.wpilibj2.command.Command;
-import edu.wpi.first.wpilibj2.command.CommandScheduler;
-import edu.wpi.first.wpilibj2.command.Commands;
-import edu.wpi.first.wpilibj2.command.SubsystemBase;
-import frc.lib.NinjasLib.commands.BackgroundCommand;
-import frc.lib.NinjasLib.commands.StateEndCommand;
-import frc.lib.NinjasLib.util.NinjasLogger;
+import org.wpilib.units.measure.Time;
+import org.wpilib.command2.Command;
+import org.wpilib.command2.CommandScheduler;
+import org.wpilib.command2.Commands;
+import org.wpilib.command2.SubsystemBase;
+import first.lib.NinjasLib.commands.BackgroundCommand;
+import first.lib.NinjasLib.commands.StateEndCommand;
+import first.lib.NinjasLib.util.NinjasLogger;
 import org.jgrapht.Graph;
 import org.jgrapht.GraphPath;
 import org.jgrapht.alg.shortestpath.BFSShortestPath;

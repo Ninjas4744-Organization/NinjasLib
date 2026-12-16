@@ -1,6 +1,6 @@
-package frc.lib.NinjasLib.util;
-import edu.wpi.first.math.filter.LinearFilter;
-import edu.wpi.first.wpilibj.Timer;
+package first.lib.NinjasLib.util;
+import org.wpilib.math.filter.LinearFilter;
+import org.wpilib.system.Timer;
 
 /**
  * Computes a smoothed time-derivative (rate of change) of a scalar value sampled over time, e.g.
@@ -33,7 +33,7 @@ public class DerivativeCalculator {
      * @return The smoothed rate of change of the value, per second.
      */
     public double calculate(double currentValue) {
-        double currentTime = Timer.getFPGATimestamp();
+        double currentTime = Timer.getTimestamp();
 
         if (!initialized) {
             lastValue = currentValue;

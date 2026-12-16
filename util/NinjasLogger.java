@@ -1,7 +1,8 @@
-package frc.lib.NinjasLib.util;
+package first.lib.NinjasLib.util;
+
+import org.wpilib.driverstation.DriverStation;
 
 import dev.doglog.DogLog;
-import edu.wpi.first.wpilibj.DriverStation;
 
 /**
  * Thin wrapper around {@link DogLog} that adds sequentially-numbered event logging. Each event is
@@ -68,7 +69,7 @@ public class NinjasLogger extends DogLog {
         for (int i = 0; i < kImportantEventSpamCount; i++) {
             String e = "[" + numToId(eventsCount) + "] [IMPORTANT] " + event;
             eventsCount++;
-            DriverStation.reportError(e, false);
+            // DriverStation.reportError(e, false);
             log("Event", e);
         }
     }
