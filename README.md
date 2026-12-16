@@ -154,6 +154,19 @@ NinjasLib code relies on the vendor libraries used inside it (WPILib, and depend
 
 > **WPILib 2027 alpha:** PhotonLib and CTRE Phoenix 5 (TalonSRX/VictorSPX) have no build for the 2027 alpha yet. Their NinjasLib classes are excluded in `build.gradle` (`sourceSets` → `exclude`) and loaded by reflection, so the rest of the library builds without them. When 2027 versions come out, add the vendordeps and delete the matching `exclude` lines.
 
+The library's unit tests (`tests/`) and CI host project (`ci/`) are not robot code. Exclude them from your robot project's `main` source set, or the build fails: the tests need JUnit, and `ci/host` has its own `first.robot.Robot`:
+
+```groovy
+sourceSets {
+    main {
+        java {
+            exclude 'first/lib/NinjasLib/tests/**'
+            exclude 'first/lib/NinjasLib/ci/**'
+        }
+    }
+}
+```
+
 ### 5. Using a module in your robot code
 
 Once the submodule is in place, import the module(s) you need like any other class in your project, since it shares your project's package root:
@@ -182,6 +195,39 @@ git submodule deinit -f src/main/java/first/lib/NinjasLib
 git rm -f src/main/java/first/lib/NinjasLib
 rm -rf .git/modules/src/main/java/first/lib/NinjasLib
 ```
+
+## Running the tests
+
+NinjasLib has unit tests in `tests/java`, in the same packages as the code they test. They run on a desktop JVM with no robot attached:
+
+- **Logic** (e.g. `Controller`) is tested through a fake `ControllerIO` (`tests/java/.../testutil/FakeControllerIO.java`).
+- **CTRE hardware** (`TalonFXIO`, CANcoder) is tested against CTRE's own device simulation: the real `TalonFX`/`CANcoder` classes talk to simulated devices, and the test drives them through `getSimState()`.
+- **Limit switches** use WPILib's `DIOSim`.
+
+**On GitHub:** `.github/workflows/tests.yml` runs every test on each push and pull request. Because NinjasLib needs a robot project around it to build, the job copies `ci/host` (a minimal robot project with a stub `Robot`), places the library inside it, and runs `./gradlew test`. If a test fails, the HTML report is attached to the run as the `test-report` artifact. To block merging broken changes, mark the **tests** check as required: **Settings → Branches → branch protection rule → Require status checks to pass → tests**.
+
+**Locally**, from a robot project that has NinjasLib at `src/main/java/first/lib/NinjasLib`, add the tests to its `test` source set (next to the excludes from [Dependencies](#4-dependencies)) and run `./gradlew test`:
+
+```groovy
+sourceSets {
+    test {
+        java {
+            srcDir 'src/main/java/first/lib/NinjasLib/tests/java'
+        }
+    }
+}
+
+test {
+    maxParallelForks = 1 // the tests share one simulated HAL / CTRE simulation per JVM
+}
+```
+
+Writing new tests:
+
+- Simulated CTRE devices live for the whole test JVM, so give each one a fresh CAN ID with `SimSupport.nextTalonFXId()` / `nextCANcoderId()`. Call `SimSupport.start()` first.
+- CTRE simulation updates asynchronously: wait for a value with `SimSupport.waitUntil(...)` before asserting it, not a fixed sleep.
+- A simulated motor's rotor doesn't spin by itself, so it is effectively stalled and its stator current limit caps the voltage (about 2 V with the default 80 A limit). Command small outputs when checking voltages.
+- `Controller` has a package-private constructor that takes `isReal`, so tests can run the real-robot limit logic (switches, stall detection) in simulation.
 
 ---
 

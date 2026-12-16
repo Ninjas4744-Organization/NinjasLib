@@ -60,6 +60,8 @@ public class Controller {
 
     private final ControllerIO io;
     private final RealControllerConstants constants;
+    /** Whether limits use the real-robot logic (switches/stall detection) or the simulation logic (position). */
+    private final boolean isReal;
 
     private ControlState controlState = ControlState.PERCENT_OUTPUT;
     private double goal = 0;
@@ -84,8 +86,22 @@ public class Controller {
      * @param io        the hardware (or simulation) this controller drives and reads from
      */
     public Controller(RealControllerConstants constants, ControllerIO io) {
+        this(constants, io, Robot.isReal());
+    }
+
+    /**
+     * Same as {@link #Controller(RealControllerConstants, ControllerIO)}, but chooses explicitly
+     * between the real-robot and simulation limit logic instead of asking {@link Robot#isReal()}.
+     * Package-private, for unit tests, which always run as simulation.
+     *
+     * @param constants the controller configuration
+     * @param io        the hardware (or simulation) this controller drives and reads from
+     * @param isReal    {@code true} for the real-robot limit logic, {@code false} for the simulation one
+     */
+    Controller(RealControllerConstants constants, ControllerIO io, boolean isReal) {
         this.constants = constants;
         this.io = io;
+        this.isReal = isReal;
 
         limitSwitches = new DigitalInput[constants.hardLimits.limits.length];
         preLimits = new boolean[constants.hardLimits.limits.length];
@@ -312,7 +328,7 @@ public class Controller {
         if (index >= constants.hardLimits.limits.length)
             return false;
 
-        if (Robot.isReal()) {
+        if (isReal) {
             boolean reachedFrames = limitFrames[index] >= constants.hardLimits.limits[index].frames;
 
             if (constants.hardLimits.limits[index].isVirtual) {
@@ -360,7 +376,7 @@ public class Controller {
         for (int i = 0; i < constants.hardLimits.limits.length; i++) {
             boolean inRange = getPosition() >= constants.hardLimits.limits[i].minPos && getPosition() <= constants.hardLimits.limits[i].maxPos;
 
-            if (Robot.isReal()) {
+            if (isReal) {
                 if (constants.hardLimits.limits[i].isVirtual) {
                     boolean isStallCurrent = Math.abs(getStatorCurrent()) > constants.hardLimits.limits[i].virtualStallThreshold;
                     boolean inDirection = Math.signum(getOutput()) == constants.hardLimits.limits[i].direction;
