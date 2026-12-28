@@ -203,6 +203,8 @@ NinjasLib has unit tests in `tests/java`, in the same packages as the code they 
 - **Logic** (e.g. `Controller`) is tested through a fake `ControllerIO` (`tests/java/.../testutil/FakeControllerIO.java`).
 - **CTRE hardware** (`TalonFXIO`, CANcoder) is tested against CTRE's own device simulation: the real `TalonFX`/`CANcoder` classes talk to simulated devices, and the test drives them through `getSimState()`.
 - **Limit switches** use WPILib's `DIOSim`.
+- **Swerve** runs the library's own simulation (`SwerveModuleIOSim` physics + `GyroIOSim`), since in tests `Robot.isReal()` is false. The tests drive it loop by loop and check the wheels, the gyro and the odometry.
+- **State machines** are driven by running the `CommandScheduler` by hand, one call per robot loop.
 
 **On GitHub:** `.github/workflows/tests.yml` runs every test on each push and pull request. Because NinjasLib needs a robot project around it to build, the job copies `ci/host` (a minimal robot project with a stub `Robot`), places the library inside it, and runs `./gradlew test`. If a test fails, the HTML report is attached to the run as the `test-report` artifact. To block merging broken changes, mark the **tests** check as required: **Settings → Branches → branch protection rule → Require status checks to pass → tests**.
 
@@ -228,6 +230,13 @@ Writing new tests:
 - CTRE simulation updates asynchronously: wait for a value with `SimSupport.waitUntil(...)` before asserting it, not a fixed sleep.
 - A simulated motor's rotor doesn't spin by itself, so it is effectively stalled and its stator current limit caps the voltage (about 2 V with the default 80 A limit). Command small outputs when checking voltages.
 - `Controller` has a package-private constructor that takes `isReal`, so tests can run the real-robot limit logic (switches, stall detection) in simulation.
+- Anything built on WPILib simulation physics (`DCMotorSim`, so `SwerveModuleIOSim` and `Swerve`) reads the simulated battery through the HAL: call `SimSupport.start()` in `@BeforeAll`, or the JVM crashes.
+- Code that depends on time (`SlewRateLimiter`, `waitTime`, pose estimation) should run on a paused clock: `SimSupport.pauseTime()` in `@BeforeEach`, `SimSupport.stepTime(0.02)` once per simulated loop, `SimSupport.resumeTime()` in `@AfterEach`. Step once after building a `Swerve`: with zero time passed, its infinite default rate limits compute NaN.
+- Singletons (`Swerve`, `RobotPose`, `SwerveController`) outlive a test: set them in `@BeforeEach` and `setInstance(null)` in `@AfterEach`. Build fresh `SwerveConstants` per test (`SwerveTestConstants.swerve()`), since `Swerve.periodic()` changes them.
+- The `CommandScheduler` is shared too: call `SimSupport.resetScheduler()` before and after each test, and `SimSupport.runScheduler()` for each robot loop.
+- A `StateMachineBase` subclass's `define()` runs inside the base constructor, before the subclass's own fields are set. In tests, pass the definition through a static field (see `StateMachineBaseTest.TestMachine`).
+- `SwerveModuleIOSim` drive closed loop uses only P/I/D (no feedforward), so tests use open loop with `maxSpeed` set to the simulated motor's free speed (`SwerveTestConstants.MAX_SPEED`), which makes commanded speeds exact.
+- A test that shows a known library bug goes in with `@Disabled("Library bug: ...")` explaining the bug and the fix. Remove the annotation once the bug is fixed.
 
 ---
 

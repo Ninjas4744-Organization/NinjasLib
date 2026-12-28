@@ -6,7 +6,9 @@ import com.ctre.phoenix6.unmanaged.Unmanaged;
 
 import org.wpilib.hardware.hal.HAL;
 import org.wpilib.hardware.hal.PortsJNI;
+import org.wpilib.command2.CommandScheduler;
 import org.wpilib.simulation.DriverStationSim;
+import org.wpilib.simulation.SimHooks;
 import org.wpilib.system.Timer;
 
 /**
@@ -79,6 +81,41 @@ public final class SimSupport {
     /** {@link #waitUntil(BooleanSupplier, double)} with a 2 second timeout. */
     public static void waitUntil(BooleanSupplier condition) {
         waitUntil(condition, 2);
+    }
+
+    /**
+     * Cancels every scheduled command and unregisters every subsystem, so a test starts with an
+     * empty {@link CommandScheduler} (it is a JVM-wide singleton).
+     */
+    public static void resetScheduler() {
+        CommandScheduler.getInstance().cancelAll();
+        CommandScheduler.getInstance().unregisterAllSubsystems();
+    }
+
+    /** Runs the {@link CommandScheduler} once, like one robot loop. */
+    public static void runScheduler() {
+        CommandScheduler.getInstance().run();
+    }
+
+    /** Runs the {@link CommandScheduler} {@code loops} times. */
+    public static void runScheduler(int loops) {
+        for (int i = 0; i < loops; i++)
+            CommandScheduler.getInstance().run();
+    }
+
+    /** Freezes the simulated clock, so only {@link #stepTime(double)} moves it. */
+    public static void pauseTime() {
+        SimHooks.pauseTiming();
+    }
+
+    /** Moves the paused simulated clock forward. */
+    public static void stepTime(double seconds) {
+        SimHooks.stepTiming(seconds);
+    }
+
+    /** Lets the simulated clock run with real time again. */
+    public static void resumeTime() {
+        SimHooks.resumeTiming();
     }
 
     public static synchronized int nextTalonFXId() {
