@@ -181,7 +181,7 @@ If two ends of one state are true in the same loop, which one wins is not define
 |---|---|
 | `changeState(state)` | Follows the edge from the current state. Ignored while transitioning. |
 | `changeStateForce(state)` | Also works while transitioning: follows the edge from the **target** state. |
-| `runStatesPath(state)` | Goes through the shortest path, one state at a time. Ignored while transitioning. Don't pass the current state, it throws. |
+| `runStatesPath(state)` | Goes through the shortest path, one state at a time. Ignored while transitioning. Passing the current state does nothing. |
 | `forceState(state)` | Jumps there ignoring the graph, and **runs its state command**. No at-state check. |
 | `assumeState(state)` | Only sets where the robot is. Cancels the running command and ends, runs nothing. |
 | `changeStateCommand(state)` | `changeState` as an instant command, for triggers. |
