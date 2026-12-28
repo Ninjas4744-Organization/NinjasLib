@@ -212,6 +212,24 @@ The instant commands finish immediately. To wait for a state, add
 Log keys are `<name>/State Machine/...`: `Is Transitioning`, `Current State`, `Target State`
 and `Path States`.
 
+## Paths: `runStatesPath`
+
+`runStatesPath(state)` reaches a state that has no direct edge. It takes the path with the **fewest edges**
+and goes through it one state at a time.
+
+```java
+// INTAKE -> IDLE -> PREPARE
+machine.runStatesPath(PREPARE);
+```
+
+- Every state on the way starts its state command, and its at-state condition is waited for.
+- **State ends of the states in between don't fire.** A wait in the middle of a path must be an `addAtState`.
+- It does nothing while transitioning, when there is no path, or when the target is the current state.
+- Any `changeState` call cancels the rest of the path, even one that is ignored because of a transition.
+  So do `changeStateForce`, `forceState` and `assumeState`.
+- `isRunningPath()` is true only while steps are still waiting to start.
+- Use it only when every possible path to the target is safe.
+
 ## Best practices
 
 **Design the graph for safety.** An edge is a promise that going directly from one state to the other can't
