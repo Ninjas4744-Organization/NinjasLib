@@ -179,7 +179,7 @@ public class Indexer extends StateMachineBase<Indexer.State> {
 |---|---|
 | `changeState(state)` | הולכת בקשת מהמצב הנוכחי. מתעלמים ממנה בזמן מעבר. |
 | `changeStateForce(state)` | עובדת גם בזמן מעבר: הולכת בקשת ממצב **היעד**. |
-| `runStatesPath(state)` | עוברת במסלול הקצר ביותר, מצב אחרי מצב. מתעלמים ממנה בזמן מעבר. אל תעבירו את המצב הנוכחי, זה זורק חריגה. |
+| `runStatesPath(state)` | עוברת במסלול הקצר ביותר, מצב אחרי מצב. מתעלמים ממנה בזמן מעבר. העברה של המצב הנוכחי לא עושה כלום. |
 | `forceState(state)` | קופצת לשם בלי להתחשב בגרף, **ומריצה את פקודת המצב**. בלי בדיקת הגעה. |
 | `assumeState(state)` | רק קובעת איפה הרובוט. מבטלת את הפקודה והסופים שרצים, ולא מריצה כלום. |
 | `changeStateCommand(state)` | `changeState` כפקודה מיידית, לשימוש ב־triggers. |
