@@ -453,6 +453,47 @@ public class StateMachineBase<StateEnum extends Enum<StateEnum>> extends Subsyst
     }
 
     /**
+     * Allow transitions in both directions between two states.
+     * @param first One state.
+     * @param second The other state.
+     */
+    public void addBiEdge(StateEnum first, StateEnum second) {
+        addEdge(first, second);
+        addEdge(second, first);
+    }
+
+    /**
+     * Allow transitions in both directions between every first state and every second state.
+     * States inside the same list are not connected to each other.
+     * @param first The first list of states.
+     * @param second The second list of states.
+     */
+    public void addBiEdge(List<StateEnum> first, List<StateEnum> second) {
+        addEdge(first, second);
+        addEdge(second, first);
+    }
+
+    /**
+     * Allow transitions in both directions between each of the first states and the second state.
+     * @param first The list of states.
+     * @param second The state.
+     */
+    public void addBiEdge(List<StateEnum> first, StateEnum second) {
+        addEdge(first, second);
+        addEdge(second, first);
+    }
+
+    /**
+     * Allow transitions in both directions between the first state and each of the second states.
+     * @param first The state.
+     * @param second The list of states.
+     */
+    public void addBiEdge(StateEnum first, List<StateEnum> second) {
+        addEdge(first, second);
+        addEdge(second, first);
+    }
+
+    /**
      * Add edges from all states to the end state.
      * @param end The end state.
      */

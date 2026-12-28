@@ -158,6 +158,7 @@ public class Indexer extends StateMachineBase<Indexer.State> {
 | `addEdge(start, List ends)` | ממצב אחד אל כל אחד מהמצבים. |
 | `addEdge(List starts, List ends)` | מכל התחלה לכל סוף. |
 | `addOmniEdge(end)` | מכל מצב אחר אל `end`. |
+| `addBiEdge(first, second)` | שני הכיוונים בין השניים. כל צד יכול להיות מצב או `List`; מצבים באותה רשימה לא מתחברים זה לזה. |
 
 ### לוגיקה של מצב
 
