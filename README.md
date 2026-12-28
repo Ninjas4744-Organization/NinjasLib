@@ -163,6 +163,7 @@ public class Indexer extends StateMachineBase<Indexer.State> {
 | `addEdge(start, List ends)` | From one state to each of the states. |
 | `addEdge(List starts, List ends)` | Every start to every end. |
 | `addOmniEdge(end)` | From every other state to `end`. |
+| `addBiEdge(first, second)` | Both directions between the two. Each side can be a state or a `List`; states in one list are not connected to each other. |
 
 ### State logic
 
