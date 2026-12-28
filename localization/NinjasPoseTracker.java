@@ -2,23 +2,40 @@
 // Open Source Software; you can modify and/or share it under the terms of
 // the WPILib BSD license file in the root directory of this project.
 
-package frc.lib.NinjasLib.localization;
+package first.lib.NinjasLib.localization;
 
-import edu.wpi.first.math.*;
-import edu.wpi.first.math.geometry.Pose2d;
-import edu.wpi.first.math.geometry.Rotation2d;
-import edu.wpi.first.math.geometry.Translation2d;
-import edu.wpi.first.math.geometry.Twist2d;
-import edu.wpi.first.math.interpolation.TimeInterpolatableBuffer;
-import edu.wpi.first.math.kinematics.Kinematics;
-import edu.wpi.first.math.kinematics.Odometry;
-import edu.wpi.first.math.numbers.N1;
-import edu.wpi.first.math.numbers.N3;
 
 import java.util.NavigableMap;
 import java.util.Optional;
 import java.util.TreeMap;
 
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.geometry.Translation2d;
+import org.wpilib.math.geometry.Twist2d;
+import org.wpilib.math.interpolation.TimeInterpolatableBuffer;
+import org.wpilib.math.kinematics.Kinematics;
+import org.wpilib.math.kinematics.Odometry;
+import org.wpilib.math.linalg.Matrix;
+import org.wpilib.math.linalg.VecBuilder;
+import org.wpilib.math.numbers.N1;
+import org.wpilib.math.numbers.N3;
+import org.wpilib.math.util.MathSharedStore;
+import org.wpilib.math.util.Nat;
+
+/**
+ * A generic, odometry-plus-vision pose tracker for a drivetrain of type {@code T} (the wheel/module
+ * position type, e.g. {@code SwerveModulePosition[]}). This is the base localization engine used by
+ * {@link NinjasSwervePoseTracker}: it fuses wheel/gyro odometry (via a WPILib {@link Odometry}) with
+ * asynchronous, latency-compensated vision measurements to produce a single best-estimate {@link
+ * Pose2d} of the robot.
+ *
+ * <p>Odometry-only poses are buffered over a rolling time window, and each accepted vision
+ * measurement is stored as a correction relative to that buffer. This lets vision measurements that
+ * arrive late (and out of order) still be blended in at the correct point in time, without discarding
+ * or reordering odometry updates. {@link #update}/{@link #updateWithTime} must be called every loop for
+ * this scheme to work; {@link #addVisionMeasurement} can be called as infrequently as needed.
+ */
 public class NinjasPoseTracker<T> {
     private final Odometry<T> m_odometry;
     private final Matrix<N3, N3> m_visionK = new Matrix<>(Nat.N3(), Nat.N3());
@@ -35,22 +52,33 @@ public class NinjasPoseTracker<T> {
     private Pose2d m_poseEstimate;
 
     /**
-     * Constructs a PoseEstimator.
+     * Constructs a pose tracker wrapping the given odometry object. Initializes the pose estimate to
+     * the odometry object's current pose, and sets a default vision measurement trust (see {@link
+     * #setVisionMeasurementStrength}).
      *
-     * @param kinematics A correctly-configured kinematics object for your drivetrain.
-     * @param odometry A correctly-configured odometry object for your drivetrain.
+     * @param kinematics A correctly-configured kinematics object for your drivetrain. Currently unused
+     *     directly by this class, but kept for API symmetry with {@code odometry}.
+     * @param odometry A correctly-configured, already-initialized odometry object for your drivetrain.
      */
     @SuppressWarnings("PMD.UnusedFormalParameter")
     public NinjasPoseTracker(
-        Kinematics<?, T> kinematics,
+        Kinematics<T, ?, ?> kinematics,
         Odometry<T> odometry) {
         m_odometry = odometry;
 
-        m_poseEstimate = m_odometry.getPoseMeters();
+        m_poseEstimate = m_odometry.getPose();
 
         setVisionMeasurementStrength(VecBuilder.fill(0.1, 0.1, 0.05));
     }
 
+    /**
+     * Sets how strongly future vision measurements correct the pose estimate, as a diagonal Kalman
+     * gain (one value per x/y/theta axis). Larger values trust vision more and pull the pose towards
+     * it faster; smaller values trust odometry more. This gain stays in effect until changed again, or
+     * overridden per-call by {@link #addVisionMeasurement(Pose2d, double, Matrix)}.
+     *
+     * @param strength Per-axis trust in [0, 1]: x (meters), y (meters), theta (radians).
+     */
     public final void setVisionMeasurementStrength(Matrix<N3, N1> strength) {
         for (int row = 0; row < 3; ++row) {
             m_visionK.set(row, row, strength.get(row, 0));
@@ -72,7 +100,7 @@ public class NinjasPoseTracker<T> {
         m_odometry.resetPosition(gyroAngle, wheelPositions, poseMeters);
         m_odometryPoseBuffer.clear();
         m_visionUpdates.clear();
-        m_poseEstimate = m_odometry.getPoseMeters();
+        m_poseEstimate = m_odometry.getPose();
     }
 
     /**
@@ -84,19 +112,19 @@ public class NinjasPoseTracker<T> {
         m_odometry.resetPose(pose);
         m_odometryPoseBuffer.clear();
         m_visionUpdates.clear();
-        m_poseEstimate = m_odometry.getPoseMeters();
+        m_poseEstimate = m_odometry.getPose();
     }
 
     /**
-     * Resets the robot's translation.
+     * Resets the robot's translation, keeping the current rotation.
      *
-     * @param translation The pose to translation to.
+     * @param translation The translation to reset to.
      */
     public void resetTranslation(Translation2d translation) {
         m_odometry.resetTranslation(translation);
         m_odometryPoseBuffer.clear();
         m_visionUpdates.clear();
-        m_poseEstimate = m_odometry.getPoseMeters();
+        m_poseEstimate = m_odometry.getPose();
     }
 
     /**
@@ -108,7 +136,7 @@ public class NinjasPoseTracker<T> {
         m_odometry.resetRotation(rotation);
         m_odometryPoseBuffer.clear();
         m_visionUpdates.clear();
-        m_poseEstimate = m_odometry.getPoseMeters();
+        m_poseEstimate = m_odometry.getPose();
     }
 
     /**
@@ -121,10 +149,13 @@ public class NinjasPoseTracker<T> {
     }
 
     /**
-     * Return the pose at a given timestamp, if the buffer is not empty.
+     * Returns the vision-compensated pose at a given timestamp, by sampling the odometry buffer and
+     * applying whichever vision correction was active at that time. The timestamp is clamped into the
+     * buffer's time range, so this always returns a value once at least one odometry sample exists.
      *
      * @param timestampSeconds The pose's timestamp in seconds.
-     * @return The pose at the given timestamp (or Optional.empty() if the buffer is empty).
+     * @return The pose at the given timestamp, or {@code Optional.empty()} if no odometry samples have
+     *     been recorded yet.
      */
     public Optional<Pose2d> sampleAt(double timestampSeconds) {
         // Step 0: If there are no odometry updates to sample, skip.
@@ -137,7 +168,7 @@ public class NinjasPoseTracker<T> {
         double oldestOdometryTimestamp = m_odometryPoseBuffer.getInternalBuffer().firstKey();
         double newestOdometryTimestamp = m_odometryPoseBuffer.getInternalBuffer().lastKey();
         timestampSeconds =
-            MathUtil.clamp(timestampSeconds, oldestOdometryTimestamp, newestOdometryTimestamp);
+            Math.clamp(timestampSeconds, oldestOdometryTimestamp, newestOdometryTimestamp);
 
         // Step 2: If there are no applicable vision updates, use the odometry-only information.
         if (m_visionUpdates.isEmpty() || timestampSeconds < m_visionUpdates.firstKey()) {
@@ -193,8 +224,8 @@ public class NinjasPoseTracker<T> {
      *     don't use your own time source by calling {@link
      *     NinjasPoseTracker#updateWithTime(double,Rotation2d,Object)} then you must use a timestamp with
      *     an epoch since FPGA startup (i.e., the epoch of this timestamp is the same epoch as {@link
-     *     edu.wpi.first.wpilibj.Timer#getFPGATimestamp()}.) This means that you should use {@link
-     *     edu.wpi.first.wpilibj.Timer#getFPGATimestamp()} as your time source or sync the epochs.
+     *     org.wpilib.system.Timer#getTimestamp()}.) This means that you should use {@link
+     *     org.wpilib.system.Timer#getTimestamp()} as your time source or sync the epochs.
      */
     public void addVisionMeasurement(Pose2d visionRobotPoseMeters, double timestampSeconds) {
         // Step 0: If this measurement is old enough to be outside the pose buffer's timespan, skip.
@@ -223,7 +254,7 @@ public class NinjasPoseTracker<T> {
         }
 
         // Step 4: Measure the twist between the old pose estimate and the vision pose.
-        var twist = visionSample.get().log(visionRobotPoseMeters);
+        var twist = visionRobotPoseMeters.minus(visionSample.get()).log();
 
         // Step 5: We should not trust the twist entirely, so instead we scale this twist by a Kalman
         // gain matrix representing how much we trust vision measurements compared to our current pose.
@@ -234,7 +265,7 @@ public class NinjasPoseTracker<T> {
             new Twist2d(k_times_twist.get(0, 0), k_times_twist.get(1, 0), k_times_twist.get(2, 0));
 
         // Step 7: Calculate and record the vision update.
-        var visionUpdate = new VisionUpdate(visionSample.get().exp(scaledTwist), odometrySample.get());
+        var visionUpdate = new VisionUpdate(visionSample.get().plus(scaledTwist.exp()), odometrySample.get());
         m_visionUpdates.put(timestampSeconds, visionUpdate);
 
         // Step 8: Remove later vision measurements. (Matches previous behavior)
@@ -242,7 +273,7 @@ public class NinjasPoseTracker<T> {
 
         // Step 9: Update latest pose estimate. Since we cleared all updates after this vision update,
         // it's guaranteed to be the latest vision update.
-        m_poseEstimate = visionUpdate.compensate(m_odometry.getPoseMeters());
+        m_poseEstimate = visionUpdate.compensate(m_odometry.getPose());
     }
 
     /**
@@ -264,8 +295,8 @@ public class NinjasPoseTracker<T> {
      * @param timestampSeconds The timestamp of the vision measurement in seconds. Note that if you
      *     don't use your own time source by calling {@link #updateWithTime}, then you must use a
      *     timestamp with an epoch since FPGA startup (i.e., the epoch of this timestamp is the same
-     *     epoch as {@link edu.wpi.first.wpilibj.Timer#getFPGATimestamp()}). This means that you
-     *     should use {@link edu.wpi.first.wpilibj.Timer#getFPGATimestamp()} as your time source in
+     *     epoch as {@link org.wpilib.system.Timer#getTimestamp()}). This means that you
+     *     should use {@link org.wpilib.system.Timer#getTimestamp()} as your time source in
      *     this case.
      * @param visionMeasurementStdDevs Standard deviations of the vision pose measurement (x position
      *     in meters, y position in meters, and heading in radians). Increase these numbers to trust

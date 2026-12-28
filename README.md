@@ -1,287 +1,246 @@
-# NinjasLib `one-graph-2026`: the graph state machine
+> **Branch `one-graph-2027`:** NinjasLib for WPILib 2027 (`first.lib.NinjasLib`) with the one-graph state machine.
+> All functions, usage and best practices: [state machine guide](docs/_src/guides/state-machine.md) ([עברית](docs/_src/guides/state-machine.he.md)).
 
-This branch is NinjasLib for **WPILib 2026** (package `frc.lib.NinjasLib`) where all the robot logic lives in the
-states of one graph. It needs WPILib command-based, AdvantageKit and JGraphT.
-For WPILib 2027 use the branch `one-graph-2027`.
+# NinjasLib
 
-NinjasLib's state machine is a **directed graph of states**. An enum lists the states, edges say which
-state may follow which, and each state says what the hardware does in it.
+**NinjasLib** is an FRC (*FIRST* Robotics Competition) library built by **Ninjas #4744** on top of **WPILib**. It provides a reusable, opinionated set of building blocks — swerve drive, vision-based localization, motor controller wrappers, a state machine, logged I/O layers, and utility commands — so that a new season's robot code can be assembled quickly instead of rewritten from scratch every year.
 
-| Class | What it is |
-|---|---|
-| `StateMachineBase<S>` | The state machine: the graph, the states' logic and the transitions. A `SubsystemBase`. |
-| `StateSubsystem<S>` | Interface for a subsystem that adds its own logic to a shared machine. |
-| `StateEndCommand` | A sequence of waits, used as the condition for leaving a state. |
-| `BackgroundCommand` | The slot the machine uses to run the current state command. |
+The library is written entirely in Java and is designed to be dropped straight into a WPILib robot project as source code (rather than consumed as a compiled vendor dependency), living under the `first.lib.NinjasLib` package.
 
-## The idea: logic in states, not in edges
+## What it is
 
-An **edge carries no commands**. It only means "this transition is allowed". Everything the robot does is
-attached to a state:
+Every FRC season involves rebuilding the same core systems: swerve kinematics, odometry fused with vision, motor controller boilerplate, logging, and a way to organize subsystem behavior into states. NinjasLib packages all of that into independent, well-scoped modules so a team can:
 
-| A state can have | Added with | Meaning |
-|---|---|---|
-| State command | `addStateCommand` | What the hardware does to get to the state and stay in it |
-| At-state condition | `addAtState` | How to know the hardware got there |
-| State end | `addStateEnd` | When to leave the state by itself, and to where |
+- Pull in only the modules a given robot needs.
+- Keep constants and hardware-specific code isolated from the core logic.
+- Reuse the exact same drivetrain, vision, and logging code across seasons and robots, only editing constants files.
+- Simulate and log everything through AdvantageKit, since most modules follow an `IO` interface + logged inputs pattern (real / sim / replay implementations behind a common interface).
 
-You write each behavior once per state, instead of once per edge. Adding a new way into a state is one
-`addEdge` line.
+## Features / Modules
 
-```mermaid
-stateDiagram-v2
-    [*] --> UNKNOWN
-    UNKNOWN --> IDLE
-    IDLE --> INTAKE
-    INTAKE --> IDLE: has piece
-    IDLE --> PREPARE
-    PREPARE --> SHOOT: at speed
-    SHOOT --> IDLE: after 1 s
+The library is split into folders, where each folder is a self-contained module. Most hardware-facing modules follow the same **IO pattern**: an interface (e.g. `SwerveModuleIO`, `GyroIO`, `VisionCameraIO`) defines the contract, and separate `...IOReal`, `...IOSim` (and sometimes `...IOPigeon2`, `...IONavX`, etc.) classes implement it for different hardware or simulation. This keeps subsystem logic hardware-agnostic and simulation-friendly, and plugs directly into AdvantageKit-style logging.
+
+### `swerve/`
+Full swerve drivetrain implementation.
+- `Swerve.java` – the drivetrain subsystem: kinematics, driving, and pose updates.
+- `SwerveController.java` – closed-loop driving/heading control on top of the base swerve.
+- `SwerveSpeeds.java`, `SwerveUtils.java` – speed containers and math/utility helpers.
+- `constants/` – `SwerveConstants`, `SwerveControllerConstants`, `SwerveModuleConstants`: all tunable/robot-specific values for the drivetrain.
+- `gyro/` – `Gyro` wrapper with `GyroIO`, and real implementations for `Pigeon2` and `NavX`, plus a `GyroIOSim`.
+- `module/` – `SwerveModuleIO` with `SwerveModuleIOReal` and `SwerveModuleIOSim` implementations for an individual swerve module.
+
+### `controllers/`
+Thin, unified wrappers around common FRC motor controllers so subsystem code doesn't care which motor/controller it's driving.
+- `Controller.java` – the concrete controller: owns control state, goal, limit handling, and a `MotorIO`.
+- `MotorIO.java` – the hardware-only interface a `Controller` drives.
+- `SparkMaxIO.java`, `TalonFXIO.java`, `TalonSRXIO.java`, `VictorSPXIO.java` – `MotorIO` wrappers for REV and CTRE hardware.
+- `SimulatedIO.java` – a simulation-only `MotorIO` implementation.
+- `constants/` – `ControlConstants`, `ControllerConstants`, `RealControllerConstants`: PID/feedforward and hardware configuration for controllers.
+
+### `localization/`
+Pose estimation and vision fusion.
+- `NinjasPoseTracker.java` / `NinjasSwervePoseTracker.java` – odometry-based pose tracking (the swerve variant fuses swerve module positions).
+- `OdometryThread.java` – higher-frequency odometry sampling off the main loop.
+- `vision/` – a full vision subsystem: `Vision.java`, `VisionCameraIO` with `LimelightVisionCameraIO`, `PhotonVisionCameraIO`, and `PhotonVisionSimCameraIO` implementations, plus `VisionOutput`, `VisionConstants`, `FieldLayoutGetter`, and the `LimelightHelpers` utility class for MegaTag pose fusion into the drivetrain's pose estimator.
+
+### `statemachine/`
+A lightweight state machine base for organizing robot/subsystem behavior.
+- `StateSubsystem.java` – interface for a subsystem that adds its own logic to a shared state machine.
+- `StateMachineBase.java` – base for creating a statemachine subsystem.
+
+### `subsystem/`
+Common subsystem contracts.
+- `ISubsystem.java` – a shared interface subsystems can implement for consistent behavior (state handling, periodic hooks, etc.).
+- `IO.java` – the generic IO interface pattern used throughout the library.
+
+### `commands/`
+Reusable, generic command patterns that aren't tied to a specific subsystem.
+- `BackgroundCommand.java` – utility to help managing a command that is ran in the background.
+- `DetachedCommand.java` – a command that starts running another command, and by that detaching it from the current command sequence.
+- `LoopCommand.java` – a for-loop command. Runs a command N times.
+- `StateEndCommand.java` – a command that defines an end-condition for statemachine state. It's a command sequence which when finishes, an end condition triggers.
+
+### `loggedcontroller/`
+Logs driver/operator controller (gamepad) input through AdvantageKit.
+- `LoggedCommandController.java` with `LoggedCommandControllerIO` and a PS5-controller implementation (`LoggedCommandControllerIOPS5`), so controller input is replayable like any other subsystem input.
+
+### `loggeddigitalinput/`
+A logged wrapper around `DigitalInput` (e.g. limit switches, beam breaks).
+- `LoggedDigitalInput.java` with `LoggedDigitalInputIO` and `Real`/`Sim` implementations, supporting inversion and an explicit disabled value.
+
+### Root-level utilities
+- `DerivativeCalculator.java` / `DerivativeCalculator2d.java` – numerical derivative helpers (1D and 2D) for computing velocity/acceleration from position samples.
+- `LoggedTunableNumber.java` – a number that can be tuned live from the dashboard (e.g. NetworkTables/AdvantageScope) and is also logged, useful for on-the-fly PID/feedforward tuning.
+
+## Code organization — where to look for what
+
+The repo is organized by **module folders**, and inside modules with hardware variants, by an **interface + constants** pattern. Use this as a map when searching the codebase:
+
+```
+NinjasLib/
+├── commands/                 → generic, reusable Command classes
+├── controllers/               → motor controller wrappers (SparkMax, TalonFX, TalonSRX, VictorSPX, Sim)
+│   └── constants/             → controller & control-loop constants
+├── localization/               → pose estimation
+│   └── vision/                → vision subsystem, camera IO (Limelight/PhotonVision), vision constants
+├── loggedcontroller/          → logged gamepad/controller input (with IO variants)
+├── loggeddigitalinput/        → logged DigitalInput wrapper (with IO variants)
+├── statemachine/              → base classes for robot/subsystem state machines
+├── subsystem/                 → shared subsystem interfaces (ISubsystem, IO)
+├── swerve/                    → the swerve drivetrain
+│   ├── constants/             → all swerve tuning/robot-specific constants
+│   ├── gyro/                  → gyro abstraction + Pigeon2/NavX/Sim implementations
+│   └── module/                → individual swerve module IO (Real/Sim)
+├── DerivativeCalculator.java   → numeric derivative (1D)
+├── DerivativeCalculator2d.java → numeric derivative (2D)
+└── LoggedTunableNumber.java    → live-tunable, logged number
 ```
 
-## How a transition works
+General rules of thumb when searching for something:
+- **Looking for hardware-specific code?** Look inside a module's root file (e.g. `Swerve.java`, `Vision.java`) for the logic, and its `IO` interface + `...IOReal`/`...IOSim` files for the hardware/simulation implementation.
+- **Looking for a constant/tunable value?** Check the module's `constants/` subfolder — constants are always kept separate from logic.
+- **Looking for how state/behavior is organized?** Start at `statemachine/` and `subsystem/ISubsystem.java`.
+- **Looking for how driver input reaches the robot?** Start at `loggedcontroller/`.
 
-`changeState(B)` while in `A`:
+## How to use / implement in a robot project
 
-1. The machine checks there is an edge `A -> B`. If not, nothing happens.
-2. `A`'s state ends and state command are cancelled.
-3. `B`'s state command starts. `getTargetState()` is now `B`, `getCurrentState()` is still `A`.
-4. Each loop the machine checks `B`'s at-state condition. The first loop is skipped, so the command and the
-   sensors have time to update. A state without a condition is reached on the next loop.
-5. `B` is reached: it becomes the current state and its state ends start. Its command **keeps running**.
+NinjasLib is intended to be pulled into your robot project as source, using **git submodules**, so it lives under your project's `src/main/java/first/lib/NinjasLib` and matches its `first.lib.NinjasLib` package structure exactly.
 
-A transition that takes more than 5 seconds reports a Driver Station warning. It keeps waiting.
+### 1. Add NinjasLib as a submodule
 
-## Defining a state machine
+From the root of your robot code repository:
 
-### One machine, several subsystems
-
-This is the recommended shape when states describe the whole robot. The **edges are in one place**, and
-**each subsystem says what it does** in every state.
-
-```java
-public enum RobotStates { UNKNOWN, IDLE, INTAKE, PREPARE, SHOOT }
+```bash
+git submodule add https://github.com/Ninjas4744-Organization/NinjasLib.git src/main/java/first/lib/NinjasLib
+git submodule update --init --recursive
 ```
 
-```java
-public class Shooter extends SubsystemBase implements StateSubsystem<RobotStates> {
-    @Override
-    public void defineStates(StateMachineBase<RobotStates> machine) {
-        machine.addStateCommand(IDLE, stopCmd());
-        machine.addStateCommand(INTAKE, stopCmd());
-        machine.addStateCommand(PREPARE, spinUpCmd());
-        machine.addStateCommand(SHOOT, spinUpCmd());
+If you need a specific season's branch (e.g. `2026`):
 
-        machine.addStateEnd(PREPARE, this::atSpeed, SHOOT);
-        machine.addStateEnd(SHOOT, Seconds.of(1), IDLE);
+```bash
+cd src/main/java/first/lib/NinjasLib
+git checkout 2026
+cd ../../../../../..
+git add src/main/java/first/lib/NinjasLib
+git commit -m "Add NinjasLib as a submodule"
+```
+
+### 2. Cloning a robot project that already includes it
+
+Anyone cloning your robot repo afterward needs to pull the submodule too:
+
+```bash
+git clone --recurse-submodules <your-robot-repo-url>
+```
+
+Or, if already cloned without it:
+
+```bash
+git submodule update --init --recursive
+```
+
+### 3. Keeping NinjasLib up to date
+
+To pull the latest changes from NinjasLib into your project:
+
+```bash
+cd src/main/java/first/lib/NinjasLib
+git pull origin 2026
+cd ../../../../../..
+git add src/main/java/first/lib/NinjasLib
+git commit -m "Update NinjasLib"
+```
+
+### 4. Dependencies
+
+NinjasLib code relies on the vendor libraries used inside it (WPILib, and depending on which modules you use: CTRE Phoenix 6, REVLib, StudicaLib, PathPlannerLib and DogLog). Make sure the corresponding vendor dependency JSONs are installed in your project through WPILib's VS Code extension (**WPILib: Manage Vendor Libraries → Install new libraries (online)**) before building, matching whichever controller/vision modules you actually use.
+
+> **WPILib 2027 alpha:** PhotonLib and CTRE Phoenix 5 (TalonSRX/VictorSPX) have no build for the 2027 alpha yet. Their NinjasLib classes are excluded in `build.gradle` (`sourceSets` → `exclude`) and loaded by reflection, so the rest of the library builds without them. When 2027 versions come out, add the vendordeps and delete the matching `exclude` lines.
+
+The library's unit tests (`tests/`) and CI host project (`ci/`) are not robot code. Exclude them from your robot project's `main` source set, or the build fails: the tests need JUnit, and `ci/host` has its own `first.robot.Robot`:
+
+```groovy
+sourceSets {
+    main {
+        java {
+            exclude 'first/lib/NinjasLib/tests/**'
+            exclude 'first/lib/NinjasLib/ci/**'
+        }
     }
 }
 ```
 
+### 5. Using a module in your robot code
+
+Once the submodule is in place, import the module(s) you need like any other class in your project, since it shares your project's package root:
+
 ```java
-public class RobotContainer {
-    private final Intake intake = new Intake();
-    private final Shooter shooter = new Shooter();
-    private final StateMachineBase<RobotStates> machine =
-        new StateMachineBase<>(RobotStates.class);
+import first.lib.NinjasLib.swerve.Swerve;
+import first.lib.NinjasLib.swerve.constants.SwerveConstants;
+import first.lib.NinjasLib.localization.vision.Vision;
+import first.lib.NinjasLib.statemachine.StateMachineBase;
+```
 
-    public RobotContainer() {
-        machine.setName("Robot"); // part of the log keys
+Typical setup pattern:
 
-        machine.addEdge(UNKNOWN, IDLE);
-        machine.addEdge(IDLE, INTAKE);
-        machine.addEdge(INTAKE, IDLE);
-        machine.addEdge(IDLE, PREPARE);
-        machine.addEdge(PREPARE, SHOOT);
-        machine.addEdge(SHOOT, IDLE);
+1. Create your own `constants` class (or fill in NinjasLib's constants classes, e.g. `SwerveConstants`, `SwerveModuleConstants`, `VisionConstants`) with your robot's physical/tuning values.
+2. Instantiate the module's real/sim `IO` implementation based on `Robot.isReal()`, and pass it into the module's main class (e.g. `new Swerve(isReal ? new SwerveModuleIOReal(...) : new SwerveModuleIOSim(...), ...)`).
+3. Register the module as a subsystem (implementing `ISubsystem` where applicable) and call its `periodic()` from your subsystem's periodic loop.
+4. Wire up commands from `commands/` and controller input from `loggedcontroller/` in `RobotContainer`.
+5. If using a state machine, list your robot's states in an enum and build a `StateMachineBase` from it; subsystems that share one machine implement `StateSubsystem`. See [the state machine guide](docs/_src/guides/state-machine.md).
 
-        List.<StateSubsystem<RobotStates>>of(intake, shooter)
-            .forEach(subsystem -> subsystem.defineStates(machine));
+### 6. Removing the submodule
 
-        machine.printGraph();
+If you ever need to remove NinjasLib from a project:
+
+```bash
+git submodule deinit -f src/main/java/first/lib/NinjasLib
+git rm -f src/main/java/first/lib/NinjasLib
+rm -rf .git/modules/src/main/java/first/lib/NinjasLib
+```
+
+## Running the tests
+
+NinjasLib has unit tests in `tests/java`, in the same packages as the code they test. They run on a desktop JVM with no robot attached:
+
+- **Logic** (e.g. `Controller`) is tested through a fake `ControllerIO` (`tests/java/.../testutil/FakeControllerIO.java`).
+- **CTRE hardware** (`TalonFXIO`, CANcoder) is tested against CTRE's own device simulation: the real `TalonFX`/`CANcoder` classes talk to simulated devices, and the test drives them through `getSimState()`.
+- **Limit switches** use WPILib's `DIOSim`.
+- **Swerve** runs the library's own simulation (`SwerveModuleIOSim` physics + `GyroIOSim`), since in tests `Robot.isReal()` is false. The tests drive it loop by loop and check the wheels, the gyro and the odometry.
+- **State machines** are driven by running the `CommandScheduler` by hand, one call per robot loop.
+
+**On GitHub:** `.github/workflows/tests.yml` runs every test on each push and pull request. Because NinjasLib needs a robot project around it to build, the job copies `ci/host` (a minimal robot project with a stub `Robot`), places the library inside it, and runs `./gradlew test`. If a test fails, the HTML report is attached to the run as the `test-report` artifact. To block merging broken changes, mark the **tests** check as required: **Settings → Branches → branch protection rule → Require status checks to pass → tests**.
+
+**Locally**, from a robot project that has NinjasLib at `src/main/java/first/lib/NinjasLib`, add the tests to its `test` source set (next to the excludes from [Dependencies](#4-dependencies)) and run `./gradlew test`:
+
+```groovy
+sourceSets {
+    test {
+        java {
+            srcDir 'src/main/java/first/lib/NinjasLib/tests/java'
+        }
     }
+}
+
+test {
+    maxParallelForks = 1 // the tests share one simulated HAL / CTRE simulation per JVM
 }
 ```
 
-When several subsystems use the same state:
+Writing new tests:
 
-- their **state commands run in parallel**,
-- **all** their at-state conditions must be true before the state is reached,
-- each of their state ends is checked.
+- Simulated CTRE devices live for the whole test JVM, so give each one a fresh CAN ID with `SimSupport.nextTalonFXId()` / `nextCANcoderId()`. Call `SimSupport.start()` first.
+- CTRE simulation updates asynchronously: wait for a value with `SimSupport.waitUntil(...)` before asserting it, not a fixed sleep.
+- A simulated motor's rotor doesn't spin by itself, so it is effectively stalled and its stator current limit caps the voltage (about 2 V with the default 80 A limit). Command small outputs when checking voltages.
+- `Controller` has a package-private constructor that takes `isReal`, so tests can run the real-robot limit logic (switches, stall detection) in simulation.
+- Anything built on WPILib simulation physics (`DCMotorSim`, so `SwerveModuleIOSim` and `Swerve`) reads the simulated battery through the HAL: call `SimSupport.start()` in `@BeforeAll`, or the JVM crashes.
+- Code that depends on time (`SlewRateLimiter`, `waitTime`, pose estimation) should run on a paused clock: `SimSupport.pauseTime()` in `@BeforeEach`, `SimSupport.stepTime(0.02)` once per simulated loop, `SimSupport.resumeTime()` in `@AfterEach`. Step once after building a `Swerve`: with zero time passed, its infinite default rate limits compute NaN.
+- Singletons (`Swerve`, `RobotPose`, `SwerveController`) outlive a test: set them in `@BeforeEach` and `setInstance(null)` in `@AfterEach`. Build fresh `SwerveConstants` per test (`SwerveTestConstants.swerve()`), since `Swerve.periodic()` changes them.
+- The `CommandScheduler` is shared too: call `SimSupport.resetScheduler()` before and after each test, and `SimSupport.runScheduler()` for each robot loop.
+- A `StateMachineBase` subclass's `define()` runs inside the base constructor, before the subclass's own fields are set. In tests, pass the definition through a static field (see `StateMachineBaseTest.TestMachine`).
+- `SwerveModuleIOSim` drive closed loop uses only P/I/D (no feedforward), so tests use open loop with `maxSpeed` set to the simulated motor's free speed (`SwerveTestConstants.MAX_SPEED`), which makes commanded speeds exact.
+- A test that shows a known library bug goes in with `@Disabled("Library bug: ...")` explaining the bug and the fix. Remove the annotation once the bug is fixed.
 
-### One subsystem, its own machine
+---
 
-Extend the class and override `define()`:
-
-```java
-public class Indexer extends StateMachineBase<Indexer.State> {
-    public enum State { UNKNOWN, IDLE, FEEDING }
-
-    public Indexer() {
-        super(State.class);
-    }
-
-    @Override
-    protected void define() {
-        addEdge(State.UNKNOWN, State.IDLE);
-        addEdge(State.IDLE, State.FEEDING);
-        addEdge(State.FEEDING, State.IDLE);
-
-        addStateCommand(State.IDLE, Commands.runOnce(() -> setPercent(0)));
-        addStateCommand(State.FEEDING, Commands.runOnce(() -> setPercent(1)));
-        addStateEnd(State.FEEDING, () -> !hasPiece(), State.IDLE);
-    }
-
-    @Override
-    public void periodic() {
-        // read your sensors first
-        super.periodic();
-    }
-}
-```
-
-> **`define()` runs inside the base constructor.** Your class's fields are not set yet when `define()` runs. Don't read them there directly (inside a
-> lambda that runs later is fine), and create anything `define()` needs before the machine.
-
-## Function reference
-
-### Creating
-
-| Function | What it does |
-|---|---|
-| `StateMachineBase(states)` | Creates the graph with every enum value as a state, then calls `define()`. The first enum value is the starting state. It is only a label: nothing runs for it until it is entered. |
-| `define()` | Override to build the graph. Does nothing by default. |
-| `defineStates(machine)` | `StateSubsystem`'s single method: add the subsystem's commands, conditions and ends. |
-| `printGraph()` | Prints every state and its edges. Runs by itself after `define()` if it added edges. |
-
-### Edges
-
-| Function | What it does |
-|---|---|
-| `addEdge(start, end)` | Allows one transition. An edge from a state to itself is ignored. |
-| `addEdge(List starts, end)` | From each of the states to one state. |
-| `addEdge(start, List ends)` | From one state to each of the states. |
-| `addEdge(List starts, List ends)` | Every start to every end. |
-| `addOmniEdge(end)` | From every other state to `end`. |
-
-### State logic
-
-| Function | What it does |
-|---|---|
-| `addStateCommand(state, command)` | Starts when a transition to the state starts, cancelled when a transition to another state starts. Runs once, it is not repeated if it finishes. Calling again adds a parallel command. |
-| `addAtState(state, condition)` | The state is reached only when the condition is true. Calling again adds a condition, and all must be true. |
-| `addStateAction(state, command)` | A command with an end (pump 3 times). The state is reached when it finishes. |
-| `addStateEnd(state, BooleanSupplier, next)` | Leave to `next` when the condition is true. |
-| `addStateEnd(state, Time, next)` | Leave to `next` after this long in the state, counted from when it was reached. |
-| `addStateEnd(state, StateEndCommand, next)` | Leave to `next` when a sequence of waits finishes. |
-
-State ends are checked only after the state was reached, and only work if there is an edge `state -> next`.
-If two ends of one state are true in the same loop, which one wins is not defined.
-
-### Driving the machine
-
-| Function | What it does |
-|---|---|
-| `changeState(state)` | Follows the edge from the current state. Ignored while transitioning. |
-| `changeStateForce(state)` | Also works while transitioning: follows the edge from the **target** state. |
-| `runStatesPath(state)` | Goes through the shortest path, one state at a time. Ignored while transitioning. Passing the current state does nothing. |
-| `forceState(state)` | Jumps there ignoring the graph, and **runs its state command**. No at-state check. |
-| `assumeState(state)` | Only sets where the robot is. Cancels the running command and ends, runs nothing. |
-| `changeStateCommand(state)` | `changeState` as an instant command, for triggers. |
-| `changeStateForceCommand(state)` | `changeStateForce` as an instant command. |
-| `forceStateCommand(state)` | `forceState` as an instant command. |
-
-The instant commands finish immediately. To wait for a state, add
-`Commands.waitUntil(() -> machine.isInStates(SHOOT))`.
-
-### Reading the state
-
-| Function | Returns |
-|---|---|
-| `getCurrentState()` | The state the robot is in. While transitioning, the state it left. |
-| `getTargetState()` | Where it is going, or `null`. |
-| `isTransitioning()` | Whether the target wasn't reached yet. |
-| `isInStates(states...)` | Whether the current state is one of these. |
-| `canTransitionTo(state)` | Whether there is an edge from the current state. |
-| `canTransitionTo(start, end)` | Whether there is an edge between the two. |
-| `isRunningPath()` | Whether a path has more steps waiting. |
-| `getPathTarget()` | The last state of the path, or `null`. |
-| `getCurrentPath()` | The steps still waiting, or `null`. |
-| `periodic()` | Checks ends and arrival, and logs. Runs by itself; if you override it, call `super.periodic()`. |
-
-Log keys are `<name>/State Machine/...`: `Is Transitioning`, `Current State`, `Target State`
-and `Path States`.
-
-## Best practices
-
-**Design the graph for safety.** An edge is a promise that going directly from one state to the other can't
-break the robot. If it can, don't add the edge: add a state in the middle.
-
-**Say what every subsystem does in every state.** A state command is cancelled when you leave, but a motor
-that was told to run keeps running. A state that needs it stopped must say so. A `switch` over the enum with
-no `default` makes the compiler check that you handled every state:
-
-```java
-private Command commandFor(RobotStates state) {
-    return switch (state) {
-        case UNKNOWN -> Commands.none();
-        case IDLE, INTAKE -> stopCmd();
-        case PREPARE, SHOOT -> spinUpCmd();
-    };
-}
-
-for (RobotStates state : RobotStates.values())
-    machine.addStateCommand(state, commandFor(state));
-```
-
-**Create a new command on every call.** Write `stopCmd()` as a method that returns a new command. A command
-object that was composed with another can't be scheduled alone somewhere else.
-
-**Commands of one state must not share requirements.** They run in one parallel group, which WPILib refuses
-to build if two of them require the same subsystem.
-
-**Make state commands safe to restart.** Two states with the same behavior still cancel and start it again.
-Reset counters and timers when the command starts.
-
-**Compare measurements to this state's own target.** Right after a transition a controller's "at goal" may
-still refer to the previous goal.
-
-```java
-machine.addAtState(CLOSED, () -> Math.abs(getPosition() - kClosed) < kTolerance);
-```
-
-**Only wait in state ends.** A state end decides *when to leave*. Moving hardware belongs in the state command.
-
-**Don't use a condition that can stay false.** A jammed mechanism leaves the machine transitioning, and
-`changeState` is ignored meanwhile. Use `changeStateForce` for buttons that must always work, and give such
-states an edge out.
-
-**Start from `UNKNOWN`.** At the start of a mode call `assumeState(UNKNOWN)`, then `changeStateForce` to the
-first real state.
-
-**Don't change states while disabled.** WPILib does not schedule normal commands while disabled, so the
-state would change without its command running.
-
-**Keep button logic in one place.** Put methods such as `shoot()` or `stopShooting()` next to the edges, and
-let triggers call them.
-
-## Troubleshooting
-
-| Problem | Usual reason |
-|---|---|
-| `changeState` does nothing | No edge from the current state, or the machine is still transitioning |
-| Stuck transitioning, warning after 5 s | An at-state condition never becomes true |
-| A state end never fires | No edge to its next state, or the state wasn't reached yet |
-| The starting state does nothing | Its command only runs after the state is entered |
-| `IllegalArgumentException` about requirements | Two commands of one state require the same subsystem |
-| A motor keeps running in the next state | That state's command doesn't stop it |
-
-## Moving from edge commands
-
-| Before | Now |
-|---|---|
-| `addEdge(A, B, command)` | `addEdge(A, B)` and `addStateCommand(B, command)` |
-| `addOmniEdge(B, () -> command)` | `addOmniEdge(B)` and `addStateCommand(B, command)` |
-| An edge command ending with `waitUntil(...)` | `addAtState(B, ...)` |
-| An edge command that must finish | `addStateAction(B, command)` |
-| `getCurrentEdgeCommand()` | Removed. Use `isTransitioning()` and `getTargetState()`. |
+*Maintained by Ninjas #4744 (Amal Hadera High School).*

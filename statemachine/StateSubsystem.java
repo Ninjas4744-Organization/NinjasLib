@@ -1,4 +1,4 @@
-package frc.lib.NinjasLib.statemachine;
+package first.lib.NinjasLib.statemachine;
 
 /**
  * A part of the robot that says for itself what it does in the states of a shared {@link StateMachineBase}.

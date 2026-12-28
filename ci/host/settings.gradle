@@ -1,0 +1,35 @@
+// CI host project for NinjasLib's unit tests. The workflow (.github/workflows/tests.yml) copies this
+// folder to a work directory and places the library at src/main/java/first/lib/NinjasLib.
+// GradleRIO comes from the Gradle Plugin Portal on CI; a local WPILib install is used when present.
+import org.gradle.internal.os.OperatingSystem
+
+pluginManagement {
+    repositories {
+        String wpilibYear = '2027_alpha7'
+        File wpilibHome
+        def os = OperatingSystem.current()
+        if (os.isWindows()) {
+            String publicFolder = System.getenv('PUBLIC') ?: 'C:/Users/Public'
+            wpilibHome = new File(new File(publicFolder, "wpilib"), wpilibYear)
+        } else {
+            String xdgDataHome = System.getenv('XDG_DATA_HOME')
+            if (xdgDataHome == null || xdgDataHome.trim().isEmpty() || !new File(xdgDataHome).isAbsolute()) {
+                xdgDataHome = new File(System.getProperty("user.home"), ".local/share").getPath()
+            }
+            wpilibHome = new File(new File(xdgDataHome, "wpilib"), wpilibYear)
+        }
+        File wpilibHomeMaven = new File(wpilibHome, 'maven')
+        if (wpilibHomeMaven.exists()) {
+            maven {
+                name = 'wpilibHome'
+                url = wpilibHomeMaven
+            }
+        }
+        gradlePluginPortal()
+    }
+}
+
+Properties props = System.getProperties();
+props.setProperty("org.gradle.internal.native.headers.unresolved.dependencies.ignore", "true");
+
+rootProject.name = 'NinjasLibCI'

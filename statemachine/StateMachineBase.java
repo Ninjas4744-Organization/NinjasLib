@@ -1,20 +1,20 @@
-package frc.lib.NinjasLib.statemachine;
+package first.lib.NinjasLib.statemachine;
 
-import edu.wpi.first.units.measure.Time;
-import edu.wpi.first.wpilibj.DriverStation;
-import edu.wpi.first.wpilibj.Timer;
-import edu.wpi.first.wpilibj2.command.Command;
-import edu.wpi.first.wpilibj2.command.CommandScheduler;
-import edu.wpi.first.wpilibj2.command.Commands;
-import edu.wpi.first.wpilibj2.command.SubsystemBase;
-import frc.lib.NinjasLib.commands.BackgroundCommand;
-import frc.lib.NinjasLib.commands.StateEndCommand;
+import org.wpilib.units.measure.Time;
+import org.wpilib.command2.Command;
+import org.wpilib.command2.CommandScheduler;
+import org.wpilib.command2.Commands;
+import org.wpilib.command2.SubsystemBase;
+import org.wpilib.driverstation.DriverStationErrors;
+import org.wpilib.system.Timer;
+import first.lib.NinjasLib.commands.BackgroundCommand;
+import first.lib.NinjasLib.commands.StateEndCommand;
+import first.lib.NinjasLib.util.NinjasLogger;
 import org.jgrapht.Graph;
 import org.jgrapht.GraphPath;
 import org.jgrapht.alg.shortestpath.BFSShortestPath;
 import org.jgrapht.graph.DefaultEdge;
 import org.jgrapht.graph.SimpleDirectedGraph;
-import org.littletonrobotics.junction.Logger;
 
 import java.util.Arrays;
 import java.util.HashMap;
@@ -33,13 +33,25 @@ import java.util.function.BooleanSupplier;
  * "transitioning" until B's at-state condition is true. B's command keeps running while the machine is in B.
  * States without an at-state condition are reached on the next loop.
  * <p>
- * Either extend it and override {@link #define()}, or create it directly and add edges and states from outside.
- * Several subsystems can add a command, a condition and ends to the same state.
+ * Drive it with {@link #changeState} or {@link #changeStateForce} (one edge), {@link #runStatesPath} (several
+ * edges), {@link #forceState} (ignore the graph) or {@link #assumeState} (only set where the robot is).
+ * <p>
+ * Either extend it and override {@link #define()}, or create it directly and add edges and states from outside
+ * (see {@link StateSubsystem}). Several subsystems can add a command, a condition and ends to the same state.
+ * <p>
+ * The starting state is only a label: its state command and state ends don't start until the machine enters a
+ * state through a transition or {@link #forceState}. Start in a state that means "not known yet".
+ * <p>
+ * {@link #periodic()} checks the state ends, checks whether the target state was reached and logs the machine
+ * through {@link NinjasLogger}. It runs every loop by itself because this is a {@link SubsystemBase}; a subclass
+ * that overrides it must call {@code super.periodic()}.
+ *
+ * @param <StateEnum> The enum type listing every state of this state machine.
  */
 public class StateMachineBase<StateEnum extends Enum<StateEnum>> extends SubsystemBase {
     private static final double kStuckWarningSeconds = 5;
 
-    protected StateEnum currentState;
+    private StateEnum currentState;
     private StateEnum targetState;
 
     private final Graph<StateEnum, DefaultEdge> graph;
@@ -57,12 +69,17 @@ public class StateMachineBase<StateEnum extends Enum<StateEnum>> extends Subsyst
     private List<StateEnum> currentPath;
     private final BFSShortestPath<StateEnum, DefaultEdge> bfs;
 
+    private final String logPrefix;
+
     /**
-     * Creates a new StateMachineBase, initializes the graph with all enum states as vertices, starts at the first one, and calls {@link #define()}.
+     * Creates a new StateMachineBase, initializes the graph with all enum states as vertices, and calls {@link #define()}.
      *
      * @param states The enum class representing all possible states of this state machine.
+     * @param startingState The state the machine is in when created. Nothing runs for it until it is entered.
+     * @param logPrefix The first part of this machine's log keys.
      */
-    public StateMachineBase(Class<StateEnum> states) {
+    public StateMachineBase(Class<StateEnum> states, StateEnum startingState, String logPrefix) {
+        this.logPrefix = logPrefix;
         graph = new SimpleDirectedGraph<>(DefaultEdge.class);
 
         stateEnds = new HashMap<>();
@@ -78,7 +95,7 @@ public class StateMachineBase<StateEnum extends Enum<StateEnum>> extends Subsyst
 
         bfs = new BFSShortestPath<>(graph);
 
-        currentState = states.getEnumConstants()[0];
+        currentState = startingState;
 
         define();
         if (!graph.edgeSet().isEmpty())
@@ -87,7 +104,7 @@ public class StateMachineBase<StateEnum extends Enum<StateEnum>> extends Subsyst
 
     /**
      * Called periodically. Checks state end conditions and whether the target state was reached,
-     * then logs state machine data via AdvantageKit.
+     * then logs the state machine data.
      */
     @Override
     public void periodic() {
@@ -97,7 +114,7 @@ public class StateMachineBase<StateEnum extends Enum<StateEnum>> extends Subsyst
             if(ends != null) {
                 for(Command end : ends.keySet()) {
                     if(end.isFinished() && canTransitionTo(ends.get(end))) {
-                        System.out.println("[" + getName() + "] State end condition " + getCurrentState().name() + " -> " + ends.get(end).name());
+                        NinjasLogger.logEvent("[" + getName() + "] State end condition " + getCurrentState().name() + " -> " + ends.get(end).name());
                         changeState(ends.get(end));
                         break;
                     }
@@ -111,14 +128,14 @@ public class StateMachineBase<StateEnum extends Enum<StateEnum>> extends Subsyst
                 arrive();
             } else if (!warnedStuck && transitionTimer.hasElapsed(kStuckWarningSeconds)) {
                 warnedStuck = true;
-                DriverStation.reportWarning("[" + getName() + "] Still not at " + targetState.name() + " after " + kStuckWarningSeconds + " seconds", false);
+                DriverStationErrors.reportWarning("[" + getName() + "] Still not at " + targetState.name() + " after " + kStuckWarningSeconds + " seconds", false);
             }
         }
 
-        Logger.recordOutput(getName() + "/State Machine/Is Transitioning", isTransitioning());
-        Logger.recordOutput(getName() + "/State Machine/Current State", getCurrentState());
-        Logger.recordOutput(getName() + "/State Machine/Target State", getTargetState() == null ? "N/A" : getTargetState().name());
-        Logger.recordOutput(getName() + "/State Machine/Path States", currentPath == null ? new String[0] : currentPath.stream().map(Enum::name).toArray(String[]::new));
+        NinjasLogger.log(logPrefix + "/" + getName() + "/State Machine/Is Transitioning", isTransitioning());
+        NinjasLogger.log(logPrefix + "/" + getName() + "/State Machine/Current State", getCurrentState().name());
+        NinjasLogger.log(logPrefix + "/" + getName() + "/State Machine/Target State", getTargetState() == null ? "N/A" : getTargetState().name());
+        NinjasLogger.log(logPrefix + "/" + getName() + "/State Machine/Path States", currentPath == null ? new String[0] : currentPath.stream().map(Enum::name).toArray(String[]::new));
     }
 
     private boolean hasArrived() {
@@ -131,7 +148,7 @@ public class StateMachineBase<StateEnum extends Enum<StateEnum>> extends Subsyst
     }
 
     private void arrive() {
-        System.out.println("[" + getName() + "] Ended transition " + getCurrentState().name() + " -> " + targetState.name());
+        NinjasLogger.logEvent("[" + getName() + "] Ended transition " + getCurrentState().name() + " -> " + targetState.name());
 
         currentState = targetState;
         targetState = null;
@@ -196,24 +213,27 @@ public class StateMachineBase<StateEnum extends Enum<StateEnum>> extends Subsyst
         warnedStuck = false;
         transitionTimer.restart();
 
-        System.out.println("[" + getName() + "] Started " + getCurrentState().name() + " -> " + wantedState.name());
+        NinjasLogger.logEvent("[" + getName() + "] Started " + getCurrentState().name() + " -> " + wantedState.name());
         startStateCommand(wantedState);
     }
 
     /**
-     * Tries to set the state of the robot to the given state by the connecting edge between the current state and the wanted one.
+     * Start a transition from the current state to the given state.
+     * Does nothing if the machine is already transitioning or there is no edge from the current state.
+     * Cancels a running path.
      *
-     * @param wantedState The state to change the robot state to.
+     * @param wantedState The state to go to.
      */
     public void changeState(StateEnum wantedState) {
         changeState(wantedState, false, false);
     }
 
     /**
-     * Tries to set the state of the robot to the given state even if already transitioning,
-     * by the connecting edge between the current (or target) state and the wanted one.
+     * Start a transition even if the machine is already transitioning. The edge is checked from the target
+     * state while transitioning, and from the current state otherwise. Does nothing if there is no such edge.
+     * Cancels a running path.
      *
-     * @param wantedState The state to change the robot state to.
+     * @param wantedState The state to go to.
      */
     public void changeStateForce(StateEnum wantedState) {
         changeState(wantedState, true, false);
@@ -230,7 +250,7 @@ public class StateMachineBase<StateEnum extends Enum<StateEnum>> extends Subsyst
         targetState = null;
         cancelStateEnds();
 
-        System.out.println("[" + getName() + "] Force state " + getCurrentState().name() + " -> " + wantedState.name());
+        NinjasLogger.logEvent("[" + getName() + "] Force state " + getCurrentState().name() + " -> " + wantedState.name());
         currentState = wantedState;
 
         scheduleStateEnds(wantedState);
@@ -250,16 +270,18 @@ public class StateMachineBase<StateEnum extends Enum<StateEnum>> extends Subsyst
         cancelStateEnds();
         stateCommand.stop();
 
-        System.out.println("[" + getName() + "] Assume state " + state.name());
+        NinjasLogger.logEvent("[" + getName() + "] Assume state " + state.name());
         currentState = state;
     }
 
     /**
-     * Calculates BFS path from current state to wantedState and starts automatically transitioning between states to reach wantedState.
-     * <br />Starts a transition immediately at call and starts the next transitions each time a transition ends.
-     * <br />Stops when reached wantedState.
-     * <br />If there is no path between currentState and wantedState, does nothing,
-     * @param wantedState The target state of the path
+     * Go to a state through the shortest path of edges (BFS), starting the next transition each time a state is
+     * reached. Every state on the way runs its state command.
+     * <p>
+     * Does nothing if the machine is transitioning or there is no path. Don't call it with the current state:
+     * that throws {@link UnsupportedOperationException}.
+     *
+     * @param wantedState The final state of the path.
      */
     public void runStatesPath(StateEnum wantedState) {
         GraphPath<StateEnum, DefaultEdge> path = bfs.getPath(getCurrentState(), wantedState);
@@ -282,7 +304,7 @@ public class StateMachineBase<StateEnum extends Enum<StateEnum>> extends Subsyst
 
     /**
      * @param wantedState The state to change to.
-     * @return Instant command that runs {@link #changeState(Enum)}.
+     * @return An instant command that runs {@link #changeState(Enum)}. It doesn't wait for the state to be reached.
      */
     public Command changeStateCommand(StateEnum wantedState) {
         return Commands.runOnce(() -> changeState(wantedState));
@@ -290,7 +312,7 @@ public class StateMachineBase<StateEnum extends Enum<StateEnum>> extends Subsyst
 
     /**
      * @param wantedState The state to change to.
-     * @return Instant command that runs {@link #changeStateForce(Enum)}.
+     * @return An instant command that runs {@link #changeStateForce(Enum)}.
      */
     public Command changeStateForceCommand(StateEnum wantedState) {
         return Commands.runOnce(() -> changeStateForce(wantedState));
@@ -298,7 +320,7 @@ public class StateMachineBase<StateEnum extends Enum<StateEnum>> extends Subsyst
 
     /**
      * @param wantedState The state to force into.
-     * @return Instant command that runs {@link #forceState(Enum)}.
+     * @return An instant command that runs {@link #forceState(Enum)}.
      */
     public Command forceStateCommand(StateEnum wantedState) {
         return Commands.runOnce(() -> forceState(wantedState));
@@ -329,7 +351,8 @@ public class StateMachineBase<StateEnum extends Enum<StateEnum>> extends Subsyst
     }
 
     /**
-     * @return The current robot state from RobotStateBase.
+     * @return The state the machine is in. While transitioning this is still the state it left, see
+     *     {@link #getTargetState()}.
      */
     public StateEnum getCurrentState() {
         return currentState;
@@ -351,7 +374,7 @@ public class StateMachineBase<StateEnum extends Enum<StateEnum>> extends Subsyst
     }
 
     /**
-     * @return Whether the state machine is currently following a BFS path to a target state.
+     * @return Whether the state machine is currently following a path started by {@link #runStatesPath(Enum)}.
      */
     public boolean isRunningPath() {
         return currentPath != null;
@@ -390,7 +413,7 @@ public class StateMachineBase<StateEnum extends Enum<StateEnum>> extends Subsyst
      */
     public void addEdge(StateEnum start, StateEnum end) {
         if (start.equals(end)) {
-            System.out.println("[" + getName() + "] Start and end state of an edge cannot be the same");
+            NinjasLogger.logEvent("[" + getName() + "] Start and end state of an edge cannot be the same");
             return;
         }
         graph.addEdge(start, end);

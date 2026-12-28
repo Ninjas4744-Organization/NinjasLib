@@ -1,15 +1,74 @@
-package frc.lib.NinjasLib.controllers.constants;
+package first.lib.NinjasLib.controllers.constants;
 
 import com.ctre.phoenix6.CANBus;
 import com.ctre.phoenix6.configs.CANcoderConfiguration;
+import org.wpilib.hardware.bus.CANPort;
 
+
+/**
+ * Real-hardware configuration for a {@link Controller}: motor IDs/inversion/current limits
+ * ({@link #base}), control-loop gains and gear ratio ({@link #control}), software position limits
+ * ({@link #softLimits}), limit-switch definitions ({@link #hardLimits}), and an optional CANcoder
+ * ({@link #canCoder}).
+ */
 public class RealControllerConstants {
+    /** Motor IDs, inversion, brake/coast mode, current limits, followers, and CAN bus. */
     public Base base = new Base();
+    /** Closed-loop control gains, gear ratio/conversion, and goal tolerances. */
     public Control control = new Control();
+    /** Software-enforced minimum/maximum position limits. */
     public SoftLimits softLimits = new SoftLimits();
+    /** Hard (and virtual) limit switch definitions. */
     public HardLimits hardLimits = new HardLimits();
+    /** Optional CANcoder configuration for absolute/remote position feedback. */
     public CANCoder canCoder = new CANCoder();
 
+    /**
+     * @param base the base motor/CAN configuration to apply
+     * @return this instance, for chaining
+     */
+    public RealControllerConstants withBase(Base base) {
+        this.base = base;
+        return this;
+    }
+
+    /**
+     * @param control the control-loop configuration to apply
+     * @return this instance, for chaining
+     */
+    public RealControllerConstants withControl(Control control) {
+        this.control = control;
+        return this;
+    }
+
+    /**
+     * @param softLimits the soft limits to apply
+     * @return this instance, for chaining
+     */
+    public RealControllerConstants withSoftLimits(SoftLimits softLimits) {
+        this.softLimits = softLimits;
+        return this;
+    }
+
+    /**
+     * @param hardLimits the hard/virtual limit switches to apply
+     * @return this instance, for chaining
+     */
+    public RealControllerConstants withHardLimits(HardLimits.HardLimit[] hardLimits) {
+        this.hardLimits.limits = hardLimits;
+        return this;
+    }
+
+    /**
+     * @param canCoder the CANcoder configuration to apply
+     * @return this instance, for chaining
+     */
+    public RealControllerConstants withCANCoder(CANCoder canCoder) {
+        this.canCoder = canCoder;
+        return this;
+    }
+
+    /** Motor IDs, inversion, brake/coast mode, current limits, followers, and CAN bus for a controller. */
     public static class Base {
         /** Controller constants for the main controller in the subsystem */
         public SimpleControllerConstants main = new SimpleControllerConstants();
@@ -20,24 +79,91 @@ public class RealControllerConstants {
          */
         public boolean isBrakeMode = true;
 
-        /** Limit drawn current from battery to motor */
+        /** Limit on current drawn from the battery/bus to the motor, in amps. */
         public double supplyCurrentLimit = 40;
 
-        /** Limit current flowing in motor */
+        /** Limit on current flowing through the motor windings, in amps. */
         public double statorCurrentLimit = 80;
 
         /** Controller constants for the controllers that follow the main controller in the subsystem. */
         public SimpleControllerConstants[] followers = new SimpleControllerConstants[0];
 
-        /** The name of the canbus the swerve is running on. 'rio' by default if CANivore is not present */
-        public CANBus CANBus = com.ctre.phoenix6.CANBus.roboRIO();
+        /** The CAN bus a CTRE controller is on. The SystemCore's default CAN bus unless a CANivore (or another port) is set */
+        public CANBus CANBus = new CANBus();
 
+        /** The SystemCore CAN port a REV controller is wired to */
+        public CANPort canPort = CANPort.CAN_S0;
+
+        /**
+         * @param main the main controller's ID/inversion
+         * @return this instance, for chaining
+         */
+        public Base withMain(SimpleControllerConstants main) {
+            this.main = main;
+            return this;
+        }
+
+        /**
+         * @param isBrakeMode whether the neutral mode should be brake ({@code true}) or coast ({@code false})
+         * @return this instance, for chaining
+         */
+        public Base withIsBrakeMode(boolean isBrakeMode) {
+            this.isBrakeMode = isBrakeMode;
+            return this;
+        }
+
+        /**
+         * @param supplyCurrentLimit the supply current limit, in amps
+         * @return this instance, for chaining
+         */
+        public Base withSupplyCurrentLimit(double supplyCurrentLimit) {
+            this.supplyCurrentLimit = supplyCurrentLimit;
+            return this;
+        }
+
+        /**
+         * @param statorCurrentLimit the stator current limit, in amps
+         * @return this instance, for chaining
+         */
+        public Base withStatorCurrentLimit(double statorCurrentLimit) {
+            this.statorCurrentLimit = statorCurrentLimit;
+            return this;
+        }
+
+        /**
+         * @param followers the follower controllers' IDs/inversions
+         * @return this instance, for chaining
+         */
+        public Base withFollowers(SimpleControllerConstants[] followers) {
+            this.followers = followers;
+            return this;
+        }
+
+        /**
+         * @param CANBus the CAN bus the controller is on
+         * @return this instance, for chaining
+         */
+        public Base withCANBus(CANBus CANBus) {
+            this.CANBus = CANBus;
+            return this;
+        }
+
+        /**
+         * @param canPort the SystemCore CAN port a REV controller is wired to
+         * @return this instance, for chaining
+         */
+        public Base withCANPort(CANPort canPort) {
+            this.canPort = canPort;
+            return this;
+        }
+
+        /** The CAN ID and inversion setting for a single motor controller (main or follower). */
         public static class SimpleControllerConstants {
             /**
              * The ID of the controller, chosen in the device's configuration software like Phoenix Tuner X or Rev
              * Hardware Client
              */
-            public int id;
+            public int id = 0;
 
             /**
              * Whether to invert the output of this controller. If this controller is a follower it
@@ -45,11 +171,42 @@ public class RealControllerConstants {
              * follower is inverted it will be inverted twice so not inverted.
              */
             public boolean inverted = false;
+
+            /** Constructs constants with the default ID ({@code 0}) and inversion ({@code false}). */
+            public SimpleControllerConstants() {}
+
+            /**
+             * @param id       see {@link #id}
+             * @param inverted see {@link #inverted}
+             */
+            public SimpleControllerConstants(int id, boolean inverted) {
+                this.id = id;
+                this.inverted = inverted;
+            }
+
+            /**
+             * @param id the CAN ID to apply
+             * @return this instance, for chaining
+             */
+            public SimpleControllerConstants withId(int id) {
+                this.id = id;
+                return this;
+            }
+
+            /**
+             * @param inverted the inversion setting to apply
+             * @return this instance, for chaining
+             */
+            public SimpleControllerConstants withInverted(boolean inverted) {
+                this.inverted = inverted;
+                return this;
+            }
         }
     }
 
+    /** Closed-loop control gains, gear ratio/conversion, and goal tolerances for a controller. */
     public static class Control {
-        /** Control constants*/
+        /** The PID/feedforward/profile gains and control scheme to use; see {@link ControlConstants}. */
         public ControlConstants controlConstants = new ControlConstants();
 
         /** The gear ratio between the motor and the subsystem including gears, pullies, gearboxes, etc. */
@@ -70,19 +227,92 @@ public class RealControllerConstants {
 
         /** Whether to enable FOC. This only does something for TalonFX controllers. With FOC the torque is increased but the max speed is decreased from 100 to 95 rps */
         public boolean enableFOC = true;
+
+        /**
+         * @param controlConstants the PID/feedforward/profile gains to apply
+         * @return this instance, for chaining
+         */
+        public Control withControlConstants(ControlConstants controlConstants) {
+            this.controlConstants = controlConstants;
+            return this;
+        }
+
+        /**
+         * @param gearRatio        the motor-to-mechanism gear ratio
+         * @param conversionFactor the mechanism-rotations-to-output-units conversion factor
+         * @return this instance, for chaining
+         */
+        public Control withConversion(double gearRatio, double conversionFactor) {
+            this.gearRatio = gearRatio;
+            this.conversionFactor = conversionFactor;
+            return this;
+        }
+
+        /**
+         * @param positionGoalTolerance the position error below which {@code atGoal()} is {@code true}
+         * @return this instance, for chaining
+         */
+        public Control withPositionGoalTolerance(double positionGoalTolerance) {
+            this.positionGoalTolerance = positionGoalTolerance;
+            return this;
+        }
+
+        /**
+         * @param velocityGoalTolerance the velocity error below which {@code atGoal()} is {@code true}
+         * @return this instance, for chaining
+         */
+        public Control withVelocityGoalTolerance(double velocityGoalTolerance) {
+            this.velocityGoalTolerance = velocityGoalTolerance;
+            return this;
+        }
+
+        /**
+         * @param enableFOC whether to enable FOC (TalonFX only)
+         * @return this instance, for chaining
+         */
+        public Control withEnableFOC(boolean enableFOC) {
+            this.enableFOC = enableFOC;
+            return this;
+        }
     }
 
+    /** Software-enforced minimum/maximum position limits for a controller, in mechanism units. */
     public static class SoftLimits {
         /** The down soft limit, makes the system unable to move under it */
         public double min = Double.NEGATIVE_INFINITY;
 
         /** The up soft limit, makes the system unable to move above it */
         public double max = Double.POSITIVE_INFINITY;
+
+        /**
+         * @param min the minimum position limit
+         * @return this instance, for chaining
+         */
+        public SoftLimits withMin(double min) {
+            this.min = min;
+            return this;
+        }
+
+        /**
+         * @param max the maximum position limit
+         * @return this instance, for chaining
+         */
+        public SoftLimits withMax(double max) {
+            this.max = max;
+            return this;
+        }
     }
 
+    /** Container for a controller's hard (and virtual) limit switch definitions. */
     public static class HardLimits {
+        /** The configured limit switches; indices here match the {@code index} argument of {@code Controller.getLimit(int)}. */
         public HardLimit[] limits = new HardLimit[0];
 
+        /**
+         * The configuration for one hard limit switch - either a real switch wired to a
+         * {@link org.wpilib.hardware.discrete.DigitalInput}, or a "virtual" one inferred from motor
+         * stall current. See {@link Controller#getLimit(int)} and {@link Controller#periodic()}.
+         */
         public static class HardLimit {
             /** ID of limit switch used in the subsystem. */
             public int id = 0;
@@ -92,6 +322,9 @@ public class RealControllerConstants {
 
             /** How much current is needed to activate the virtual limit to behave like a real limit switch */
             public double virtualStallThreshold = 58;
+
+            /** When a virtual limit turns on, it stays active until the motor moves to the other direction. This is the minimum velocity to consider the motor as moving. */
+            public double virtualVelocityDeadband = 1;
 
             /** The minimum position of the encoder to apply the limit. If the encoder is under this value the limit will be ignored, so don't change this number for limits that reset the encoder */
             public double minPos = Double.NEGATIVE_INFINITY;
@@ -108,17 +341,95 @@ public class RealControllerConstants {
             /** the direction of movement in which the limit will be clicked, for example if an elevator goes down when given minus as output and the limit switch is at the bottom then this value should be -1. */
             public int direction = -1;
 
-            /** Whether to automatically stop the motor and reset the encoder when limit is clicked. */
-            public boolean autoStopReset = true;
+            /** Whether {@link Controller#runHardLimitTrigger(HardLimit, int, boolean)} should be invoked when this limit newly becomes active. */
+            public boolean enableLimitTriggerMethod = true;
 
             /**
              * The home position of the subsystem where the limit switch is and is usually 0. when the limit
              * switch is hit the encoder will reset to this value.
              */
             public double homePosition = 0;
+
+            /**
+             * @param id the digital input ID of the limit switch
+             * @param inverted whether the real limit switch's signal is inverted
+             * @return this instance, for chaining
+             */
+            public HardLimit withReal(int id, boolean inverted) {
+                this.isVirtual = false;
+                this.id = id;
+                this.inverted = inverted;
+                return this;
+            }
+
+            /**
+             * @param virtualStallThreshold the stall current threshold to activate the virtual limit
+             * @return this instance, for chaining
+             */
+            public HardLimit withVirtual(double virtualStallThreshold, double virtualVelocityDeadband) {
+                this.isVirtual = true;
+                this.virtualStallThreshold = virtualStallThreshold;
+                this.virtualVelocityDeadband = virtualVelocityDeadband;
+                return this;
+            }
+
+            /**
+             * @param minPos the minimum encoder position at which this limit is active
+             * @return this instance, for chaining
+             */
+            public HardLimit withMinPos(double minPos) {
+                this.minPos = minPos;
+                return this;
+            }
+
+            /**
+             * @param maxPos the maximum encoder position at which this limit is active
+             * @return this instance, for chaining
+             */
+            public HardLimit withMaxPos(double maxPos) {
+                this.maxPos = maxPos;
+                return this;
+            }
+
+            /**
+             * @param frames the number of consecutive frames the limit must read active to count as clicked
+             * @return this instance, for chaining
+             */
+            public HardLimit withFrames(double frames) {
+                this.frames = frames;
+                return this;
+            }
+
+            /**
+             * @param direction the direction of motion in which this limit is hit ({@code 1} or {@code -1})
+             * @return this instance, for chaining
+             */
+            public HardLimit withDirection(int direction) {
+                this.direction = direction;
+                return this;
+            }
+
+            /**
+             * @param enableLimitTriggerMethod whether to invoke {@link Controller#runHardLimitTrigger(HardLimit, int, boolean)} when this limit triggers
+             * @return this instance, for chaining
+             */
+            public HardLimit withEnableLimitTriggerMethod(boolean enableLimitTriggerMethod) {
+                this.enableLimitTriggerMethod = enableLimitTriggerMethod;
+                return this;
+            }
+
+            /**
+             * @param homePosition the position the encoder is reset to when this limit triggers
+             * @return this instance, for chaining
+             */
+            public HardLimit withHomePosition(double homePosition) {
+                this.homePosition = homePosition;
+                return this;
+            }
         }
     }
 
+    /** Configuration for an optional CTRE CANcoder providing absolute/remote position feedback. */
     public static class CANCoder {
         /** Whether a CANCoder is connected to the motor */
         public boolean enable = false;
@@ -136,6 +447,43 @@ public class RealControllerConstants {
          */
         public CANCoderMode mode = CANCoderMode.Normal;
 
+        /**
+         * Sets the CANcoder's ID and enables it.
+         *
+         * @param id the CAN ID of the CANcoder
+         * @return this instance, for chaining
+         */
+        public CANCoder withId(int id) {
+            this.id = id;
+            this.enable = true;
+            return this;
+        }
+
+        /**
+         * Sets the CANcoder's config (offset/direction) and enables it.
+         *
+         * @param config the CANcoder configuration to apply
+         * @return this instance, for chaining
+         */
+        public CANCoder withConfig(CANcoderConfiguration config) {
+            this.config = config;
+            this.enable = true;
+            return this;
+        }
+
+        /**
+         * Sets the CANcoder's mode and enables it.
+         *
+         * @param mode see {@link #mode}
+         * @return this instance, for chaining
+         */
+        public CANCoder withMode(CANCoderMode mode) {
+            this.mode = mode;
+            this.enable = true;
+            return this;
+        }
+
+        /** How a configured CANcoder's absolute position is combined with the motor controller's own encoder; see {@link #mode}. */
         public enum CANCoderMode {
             Normal,
             Fused,

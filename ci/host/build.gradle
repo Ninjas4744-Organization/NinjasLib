@@ -1,0 +1,90 @@
+// CI host project for NinjasLib's unit tests: builds the library and runs its tests on a desktop
+// (simulation) JVM. Keep the dependencies, excludes and test settings in step with the team's
+// robot project build.gradle.
+plugins {
+    id "java"
+    id "application"
+    id "org.wpilib.GradleRIO" version "2027.0.0-alpha-8"
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
+}
+
+deploy {
+    targets {
+        systemcore(getTargetTypeClass('SystemCore')) {
+            // Never deployed; a team number is only needed for the build to configure.
+            team = project.wpilib.getTeamOrDefault(9999)
+            useDefaultSystemcoreHostName()
+            artifacts {
+                wpilibJava(getArtifactTypeClass('WPILibJavaArtifact')) {}
+            }
+        }
+    }
+}
+
+def deployArtifact = deploy.targets.systemcore.artifacts.wpilibJava
+
+dependencies {
+    annotationProcessor wpi.java.deps.wpilibAnnotations()
+    implementation wpi.java.deps.wpilib()
+    implementation wpi.java.vendor.java()
+
+    // Used by NinjasLib's StateMachineBase for state-transition graphs.
+    implementation 'org.jgrapht:jgrapht-core:1.5.2'
+
+    nativeDebug wpi.java.deps.wpilibJniDebug(wpi.platforms.desktop)
+    nativeDebug wpi.java.vendor.jniDebug(wpi.platforms.desktop)
+    simulationDebug wpi.sim.enableDebug()
+
+    nativeRelease wpi.java.deps.wpilibJniRelease(wpi.platforms.desktop)
+    nativeRelease wpi.java.vendor.jniRelease(wpi.platforms.desktop)
+    simulationRelease wpi.sim.enableRelease()
+
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.1'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+sourceSets {
+    main {
+        java {
+            // No WPILib 2027 build of PhotonLib / Phoenix 5 yet (see the robot project's build.gradle).
+            exclude 'first/lib/NinjasLib/localization/vision/PhotonVisionCameraIO.java'
+            exclude 'first/lib/NinjasLib/localization/vision/PhotonVisionSimCameraIO.java'
+            exclude 'first/lib/NinjasLib/localization/vision/PhotonVisionSupportImpl.java'
+            exclude 'first/lib/NinjasLib/controllers/TalonSRXIO.java'
+            exclude 'first/lib/NinjasLib/controllers/VictorSPXIO.java'
+
+            exclude 'first/lib/NinjasLib/tests/**'
+            exclude 'first/lib/NinjasLib/ci/**'
+        }
+    }
+    test {
+        java {
+            srcDir 'src/main/java/first/lib/NinjasLib/tests/java'
+        }
+    }
+}
+
+test {
+    useJUnitPlatform()
+    systemProperty 'junit.jupiter.extensions.autodetection.enabled', 'true'
+    // Every test class shares one JVM, so the HAL and the CTRE simulation are started only once.
+    maxParallelForks = 1
+    testLogging {
+        events "failed", "skipped"
+        exceptionFormat "full"
+    }
+}
+
+application.mainClass = "first.Main"
+
+deployArtifact.configureApplication(application)
+wpi.java.configureApplication(application)
+wpi.java.configureTestTasks(test)
+
+tasks.withType(JavaCompile) {
+    options.compilerArgs.add '-XDstringConcat=inline'
+}

@@ -1,14 +1,24 @@
-package frc.lib.NinjasLib.localization.vision;
+package first.lib.NinjasLib.localization.vision;
 
-import edu.wpi.first.math.geometry.Pose2d;
-import edu.wpi.first.math.geometry.Pose3d;
-import edu.wpi.first.math.geometry.Rotation3d;
-import edu.wpi.first.math.geometry.Transform3d;
-import edu.wpi.first.util.struct.Struct;
-import edu.wpi.first.util.struct.StructSerializable;
 
 import java.nio.ByteBuffer;
 
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Pose3d;
+import org.wpilib.math.geometry.Rotation3d;
+import org.wpilib.math.geometry.Transform3d;
+import org.wpilib.util.struct.Struct;
+import org.wpilib.util.struct.StructSerializable;
+
+/**
+ * A single pose estimate and its supporting AprilTag detections, produced by one call to
+ * {@link VisionCameraIO#update()}. This is the common data type all camera IO implementations
+ * ({@link LimelightVisionCameraIO}, {@code PhotonVisionCameraIO}, {@code PhotonVisionSimCameraIO})
+ * report through, and what {@link Vision} consumes and republishes to NetworkTables.
+ * <p>
+ * Implements {@link StructSerializable} via the nested {@link VisionOutputStruct} so instances can
+ * be logged/published directly.
+ */
 public class VisionOutput implements StructSerializable {
 	/** The pose of the robot. If using limelight, this will be MegaTag2 */
 	public Pose2d robotPose = new Pose2d();
@@ -52,7 +62,10 @@ public class VisionOutput implements StructSerializable {
 	 */
 	public Transform3d[] cameraToTargetsTransforms = new Transform3d[0];
 
-	/** The ambiguity of the tag which was detected least ambiguously */
+	/**
+	 * The pose ambiguity of the detected target(s); lower is more confident. Only meaningfully
+	 * populated by {@code PhotonVisionCameraIO} - {@link LimelightVisionCameraIO} always reports 0.
+	 */
 	public double ambiguity = 0;
 
 	/** The distance from the camera of the tag which was detected the farthest */
@@ -76,42 +89,54 @@ public class VisionOutput implements StructSerializable {
 	/** The name of the camera */
 	public String cameraName = "";
 
+	/** The shared {@link Struct} instance used to serialize {@link VisionOutput} for logging/NetworkTables. */
 	public static final VisionOutputStruct struct = new VisionOutputStruct();
 
+	/**
+	 * WPILib {@link Struct} implementation that (de)serializes a {@link VisionOutput} to/from raw
+	 * bytes. The {@code targetsIds}, {@code targetsPoses} and {@code cameraToTargetsTransforms}
+	 * arrays are packed/unpacked with a fixed capacity of 3 entries, padded with sentinel values
+	 * ({@code -1} for ids, {@code -999} coordinates for poses/transforms) when fewer targets are
+	 * present.
+	 */
 	public static class VisionOutputStruct implements Struct<VisionOutput> {
 
+		/** @return {@link VisionOutput}, the type this struct (de)serializes */
 		@Override
 		public Class<VisionOutput> getTypeClass() {
 			return VisionOutput.class;
 		}
 
+		/** @return the struct's schema type name, {@code "VisionOutput"} */
 		@Override
 		public String getTypeName() {
 			return "VisionOutput";
 		}
 
+		/** @return the fixed serialized size in bytes of a packed {@link VisionOutput} */
 		@Override
 		public int getSize() {
 			int size = 0;
 			size += Pose2d.struct.getSize(); // robotPose
 			size += Pose2d.struct.getSize(); // robotPoseMegaTag1
-			size += kSizeDouble; // timestamp
-			size += kSizeDouble; // latency
-			size += kSizeDouble; // closestTargetId (was int)
+			size += DOUBLE_SIZE; // timestamp
+			size += DOUBLE_SIZE; // latency
+			size += DOUBLE_SIZE; // closestTargetId (was int)
 			size += Pose3d.struct.getSize(); // closestTargetPose
 
-			size += 3 * kSizeDouble; // targetsIds array only 3
+			size += 3 * DOUBLE_SIZE; // targetsIds array only 3
 			size += 3 * Pose3d.struct.getSize(); // targetsPoses array only 3
 			size += Transform3d.struct.getSize(); // cameraToClosestTargetTransform
 			size += 3 * Transform3d.struct.getSize(); // cameraToTargetsTransforms, max 3
 
-			size += kSizeDouble * 4; // ambiguity, farthestTargetDist, closestTargetDist, closestTargetDistMegaTag1
-			size += kSizeBool * 2; // hasTargets
-			size += kSizeDouble; // amountOfTargets (was int, now double)
+			size += DOUBLE_SIZE * 4; // ambiguity, farthestTargetDist, closestTargetDist, closestTargetDistMegaTag1
+			size += BOOL_SIZE * 2; // hasTargets
+			size += DOUBLE_SIZE; // amountOfTargets (was int, now double)
 
 			return size;
 		}
 
+		/** @return the nested structs referenced by {@link VisionOutput}'s fields */
 		@Override
 		public Struct<?>[] getNested() {
 			return new Struct<?>[]{
@@ -121,6 +146,7 @@ public class VisionOutput implements StructSerializable {
 			};
 		}
 
+		/** @return the struct's binary schema string describing field layout and order */
 		@Override
 		public String getSchema() {
 			return "Pose2d robotPose;Pose2d robotPoseMegaTag1;double timestamp;double latency;double closestTargetId;Pose3d closestTargetPose;" +
@@ -129,6 +155,13 @@ public class VisionOutput implements StructSerializable {
 				"double ambiguity;double farthestTargetDist;double closestTargetDist;double closestTargetDistMegaTag1;bool hasTargets;bool hasTargetsMegaTag1;double amountOfTargets";
 		}
 
+		/**
+		 * Reads a {@link VisionOutput} from its packed binary representation, reconstructing the
+		 * variable-length target arrays from their fixed-capacity, sentinel-padded encoding.
+		 *
+		 * @param bb the buffer to read from
+		 * @return the decoded {@link VisionOutput}
+		 */
 		@Override
 		public VisionOutput unpack(ByteBuffer bb) {
 			VisionOutput output = new VisionOutput();
@@ -141,8 +174,8 @@ public class VisionOutput implements StructSerializable {
 			output.closestTargetId = (int) bb.getDouble();
 			output.closestTargetPose = Pose3d.struct.unpack(bb);
 
-			int target2 = (int) bb.getDouble();
 			int target1 = (int) bb.getDouble();
+			int target2 = (int) bb.getDouble();
 			int target3 = (int) bb.getDouble();
 			int targetsLength = (target1 != -1 ? 1 : 0) + (target2 != -1 ? 1 : 0) + (target3 != -1 ? 1 : 0);
 			output.targetsIds = new int[targetsLength];
@@ -185,6 +218,13 @@ public class VisionOutput implements StructSerializable {
 			return output;
 		}
 
+		/**
+		 * Writes a {@link VisionOutput} to its packed binary representation. The variable-length
+		 * target arrays are truncated/padded to a fixed capacity of 3 entries with sentinel values.
+		 *
+		 * @param bb    the buffer to write to
+		 * @param value the {@link VisionOutput} to encode
+		 */
 		@Override
 		public void pack(ByteBuffer bb, VisionOutput value) {
 			Pose2d.struct.pack(bb, value.robotPose);
@@ -206,7 +246,7 @@ public class VisionOutput implements StructSerializable {
 				if (i < value.targetsPoses.length)
 					Pose3d.struct.pack(bb, value.targetsPoses[i]);
 				else
-					Pose3d.struct.pack(bb, new Pose3d(-999, -999, -999, Rotation3d.kZero));
+					Pose3d.struct.pack(bb, new Pose3d(-999, -999, -999, Rotation3d.ZERO));
 			}
 
 			Transform3d.struct.pack(bb, value.cameraToClosestTargetTransform);
@@ -215,7 +255,7 @@ public class VisionOutput implements StructSerializable {
 				if (i < value.cameraToTargetsTransforms.length)
 					Transform3d.struct.pack(bb, value.cameraToTargetsTransforms[i]);
 				else
-					Transform3d.struct.pack(bb, new Transform3d(-999, -999, -999, Rotation3d.kZero));
+					Transform3d.struct.pack(bb, new Transform3d(-999, -999, -999, Rotation3d.ZERO));
 			}
 
 			bb.putDouble(value.ambiguity);
@@ -228,6 +268,7 @@ public class VisionOutput implements StructSerializable {
 			bb.putDouble(value.amountOfTargets);
 		}
 
+		/** @return {@code false} - {@link VisionOutput} is a mutable, field-based value holder */
 		@Override
 		public boolean isImmutable() {
 			return false;
