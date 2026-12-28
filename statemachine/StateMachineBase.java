@@ -1,6 +1,8 @@
 package frc.lib.NinjasLib.statemachine;
 
 import edu.wpi.first.units.measure.Time;
+import edu.wpi.first.wpilibj.DriverStation;
+import edu.wpi.first.wpilibj.Timer;
 import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.CommandScheduler;
 import edu.wpi.first.wpilibj2.command.Commands;
@@ -10,6 +12,7 @@ import frc.lib.NinjasLib.commands.StateEndCommand;
 import org.jgrapht.Graph;
 import org.jgrapht.GraphPath;
 import org.jgrapht.alg.shortestpath.BFSShortestPath;
+import org.jgrapht.graph.DefaultEdge;
 import org.jgrapht.graph.SimpleDirectedGraph;
 import org.littletonrobotics.junction.Logger;
 
@@ -18,29 +21,49 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
-import java.util.function.Supplier;
 
-public abstract class StateMachineBase<StateEnum extends Enum<StateEnum>> extends SubsystemBase {
+/**
+ * A state machine over a directed graph of states.
+ * <p>
+ * All logic lives in the states: each state may have a <b>state command</b> (what the hardware should do in it)
+ * and an <b>at-state condition</b> (how to know the hardware got there). Edges carry no logic, they only say
+ * which transitions are allowed.
+ * <p>
+ * A transition from A to B: A's state command is cancelled, B's state command starts, and the machine is
+ * "transitioning" until B's at-state condition is true. B's command keeps running while the machine is in B.
+ * States without an at-state condition are reached on the next loop.
+ * <p>
+ * Either extend it and override {@link #define()}, or create it directly and add edges and states from outside.
+ * Several subsystems can add a command, a condition and ends to the same state.
+ */
+public class StateMachineBase<StateEnum extends Enum<StateEnum>> extends SubsystemBase {
+    private static final double kStuckWarningSeconds = 5;
+
     protected StateEnum currentState;
+    private StateEnum targetState;
 
-    private final Graph<StateEnum, Command> graph;
+    private final Graph<StateEnum, DefaultEdge> graph;
     private final Class<StateEnum> stateEnumClass;
-    private Command currentEdge;
 
     private final Map<StateEnum, Map<Command, StateEnum>> stateEnds;
     private final Map<StateEnum, Command> stateCommands;
+    private final Map<StateEnum, BooleanSupplier> atStateConditions;
     private final BackgroundCommand stateCommand;
 
+    private int transitionLoops;
+    private final Timer transitionTimer = new Timer();
+    private boolean warnedStuck;
+
     private List<StateEnum> currentPath;
-    private final BFSShortestPath<StateEnum, Command> bfs;
+    private final BFSShortestPath<StateEnum, DefaultEdge> bfs;
 
     /**
-     * Creates a new StateMachineBase, initializes the graph with all enum states as vertices, and calls {@link #define()}.
+     * Creates a new StateMachineBase, initializes the graph with all enum states as vertices, starts at the first one, and calls {@link #define()}.
      *
      * @param states The enum class representing all possible states of this state machine.
      */
     public StateMachineBase(Class<StateEnum> states) {
-        graph = new SimpleDirectedGraph<>(Command.class);
+        graph = new SimpleDirectedGraph<>(DefaultEdge.class);
 
         stateEnds = new HashMap<>();
         stateEnumClass = states;
@@ -50,16 +73,20 @@ public abstract class StateMachineBase<StateEnum extends Enum<StateEnum>> extend
         }
 
         stateCommands = new HashMap<>();
+        atStateConditions = new HashMap<>();
         stateCommand = new BackgroundCommand();
 
         bfs = new BFSShortestPath<>(graph);
 
+        currentState = states.getEnumConstants()[0];
+
         define();
-        printGraph();
+        if (!graph.edgeSet().isEmpty())
+            printGraph();
     }
 
     /**
-     * Called periodically. Checks state end conditions and handles transition command completion,
+     * Called periodically. Checks state end conditions and whether the target state was reached,
      * then logs state machine data via AdvantageKit.
      */
     @Override
@@ -78,33 +105,13 @@ public abstract class StateMachineBase<StateEnum extends Enum<StateEnum>> extend
             }
         }
 
-        // Check if transition command ended
-        if(currentEdge != null && (currentEdge.isFinished() || !currentEdge.isScheduled())) {
-
-            System.out.println("[" + getName() + "] Ended transition " + getCurrentState().name() + " -> " + getTargetState().name());
-
-            currentState = getTargetState();
-            currentEdge = null;
-
-            Map<Command, StateEnum> ends = stateEnds.get(getCurrentState());
-            if(ends != null) {
-                for(Command end : ends.keySet()) {
-                    CommandScheduler.getInstance().schedule(end);
-                }
-            }
-
-            Command stateTask = stateCommands.get(getCurrentState());
-            if (stateTask != null)
-                stateCommand.setNewTask(stateTask);
-            else
-                stateCommand.stop();
-
-            if (currentPath != null) {
-                changeState(currentPath.get(0), false, false, true);
-
-                currentPath.remove(0);
-                if (currentPath.isEmpty())
-                    currentPath = null;
+        // Check if the target state was reached
+        if(isTransitioning()) {
+            if (hasArrived()) {
+                arrive();
+            } else if (!warnedStuck && transitionTimer.hasElapsed(kStuckWarningSeconds)) {
+                warnedStuck = true;
+                DriverStation.reportWarning("[" + getName() + "] Still not at " + targetState.name() + " after " + kStuckWarningSeconds + " seconds", false);
             }
         }
 
@@ -114,78 +121,83 @@ public abstract class StateMachineBase<StateEnum extends Enum<StateEnum>> extend
         Logger.recordOutput(getName() + "/State Machine/Path States", currentPath == null ? new String[0] : currentPath.stream().map(Enum::name).toArray(String[]::new));
     }
 
+    private boolean hasArrived() {
+        BooleanSupplier condition = atStateConditions.get(targetState);
+        if (condition == null)
+            return true;
+
+        // Give the state command and the sensor inputs one loop to update before trusting the condition
+        return transitionLoops++ > 0 && condition.getAsBoolean();
+    }
+
+    private void arrive() {
+        System.out.println("[" + getName() + "] Ended transition " + getCurrentState().name() + " -> " + targetState.name());
+
+        currentState = targetState;
+        targetState = null;
+
+        scheduleStateEnds(getCurrentState());
+
+        if (currentPath != null) {
+            changeState(currentPath.get(0), false, true);
+
+            currentPath.remove(0);
+            if (currentPath.isEmpty())
+                currentPath = null;
+        }
+    }
+
+    private void scheduleStateEnds(StateEnum state) {
+        for(Command end : stateEnds.get(state).keySet()) {
+            CommandScheduler.getInstance().schedule(end);
+        }
+    }
+
+    private void cancelStateEnds() {
+        if (getCurrentState() == null)
+            return;
+
+        for(Command end : stateEnds.get(getCurrentState()).keySet()) {
+            end.cancel();
+        }
+    }
+
+    private void startStateCommand(StateEnum state) {
+        Command command = stateCommands.get(state);
+        if (command != null)
+            stateCommand.setNewTask(command);
+        else
+            stateCommand.stop();
+    }
+
     /**
-     * Tries to set the state of the robot to the given state by the connecting edge between the current state and the wanted one.
+     * Tries to start a transition to the given state.
      *
      * @param wantedState The state to change the robot state to.
      * @param forceTransition Whether to transition to a robot state even though the robot is currently already transitioning to a state.
-     * @param forceState Whether to set the robot state to the wanted state no matter what. Doesn't run a transition command. Cancels current edge command and state ends.
      * @param fromPath Whether this was called from a state path. If it wasn't then deletes state path.
      */
-    private void changeState(StateEnum wantedState, boolean forceTransition, boolean forceState, boolean fromPath) {
+    private void changeState(StateEnum wantedState, boolean forceTransition, boolean fromPath) {
         if (!fromPath)
             currentPath = null;
 
-        if (forceState) {
-            if (currentEdge != null)
-                currentEdge.cancel();
-
-            currentEdge = null;
-
-            Map<Command, StateEnum> currentEnds = stateEnds.get(getCurrentState());
-            if (currentEnds != null) {
-                for(Command end : currentEnds.keySet()) {
-                    if (end.isScheduled() && !end.isFinished())
-                        end.cancel();
-                }
-            }
-
-            Map<Command, StateEnum> targetEnds = stateEnds.get(wantedState);
-            if (targetEnds != null) {
-                for(Command end : targetEnds.keySet()) {
-                    CommandScheduler.getInstance().schedule(end);
-                }
-            }
-
-            System.out.println("[" + getName() + "] Force state " + getCurrentState().name() + " -> " + wantedState.name());
-            currentState = wantedState;
-
-            Command stateTask = stateCommands.get(getCurrentState());
-            if (stateTask != null)
-                stateCommand.setNewTask(stateTask);
-            else
-                stateCommand.stop();
-
-            return;
-        }
-
-        if(isTransitioning() && !forceTransition)
+        if (isTransitioning() && !forceTransition)
             return;
 
-        Command edge;
-        if (isTransitioning() && forceTransition)
-            edge = graph.getEdge(getTargetState(), wantedState);
-        else
-            edge = graph.getEdge(getCurrentState(), wantedState);
+        StateEnum from = isTransitioning() ? getTargetState() : getCurrentState();
+        if (!graph.containsEdge(from, wantedState))
+            return;
 
-        if(edge != null) {
-            if (currentEdge != null)
-                currentEdge.cancel();
+        cancelStateEnds();
 
-            Map<Command, StateEnum> ends = stateEnds.get(getCurrentState());
-            if(ends != null) {
-                for(Command end : ends.keySet()) {
-                    end.cancel();
-                }
-            }
+        // Set the target before starting the command, so a command that calls changeState sees a transition in progress
+        targetState = wantedState;
+        transitionLoops = 0;
+        warnedStuck = false;
+        transitionTimer.restart();
 
-            stateCommand.stop();
-
-            currentEdge = edge;
-            CommandScheduler.getInstance().schedule(currentEdge);
-
-            System.out.println("[" + getName() + "] Started " + getCurrentState().name() + " -> " + getTargetState().name());
-        }
+        System.out.println("[" + getName() + "] Started " + getCurrentState().name() + " -> " + wantedState.name());
+        startStateCommand(wantedState);
     }
 
     /**
@@ -194,7 +206,7 @@ public abstract class StateMachineBase<StateEnum extends Enum<StateEnum>> extend
      * @param wantedState The state to change the robot state to.
      */
     public void changeState(StateEnum wantedState) {
-        changeState(wantedState, false, false, false);
+        changeState(wantedState, false, false);
     }
 
     /**
@@ -204,17 +216,42 @@ public abstract class StateMachineBase<StateEnum extends Enum<StateEnum>> extend
      * @param wantedState The state to change the robot state to.
      */
     public void changeStateForce(StateEnum wantedState) {
-        changeState(wantedState, true, false, false);
+        changeState(wantedState, true, false);
     }
 
     /**
-     * Immediately sets the robot state to the given state without running a transition command.
-     * Cancels any currently running edge command and state end conditions.
+     * Immediately sets the robot state to the given state, ignoring the graph, and runs its state command.
+     * Note that the state command may move hardware. To only tell the machine where it is, use {@link #assumeState(Enum)}.
      *
      * @param wantedState The state to force the robot into.
      */
     public void forceState(StateEnum wantedState) {
-        changeState(wantedState, false, true, false);
+        currentPath = null;
+        targetState = null;
+        cancelStateEnds();
+
+        System.out.println("[" + getName() + "] Force state " + getCurrentState().name() + " -> " + wantedState.name());
+        currentState = wantedState;
+
+        scheduleStateEnds(wantedState);
+        startStateCommand(wantedState);
+    }
+
+    /**
+     * Tells the state machine that the robot is in the given state, without running anything.
+     * Cancels the running state command and state end conditions, and doesn't start new ones.
+     * Use it when the next thing to happen is a transition from that state.
+     *
+     * @param state The state to assume.
+     */
+    public void assumeState(StateEnum state) {
+        currentPath = null;
+        targetState = null;
+        cancelStateEnds();
+        stateCommand.stop();
+
+        System.out.println("[" + getName() + "] Assume state " + state.name());
+        currentState = state;
     }
 
     /**
@@ -225,7 +262,7 @@ public abstract class StateMachineBase<StateEnum extends Enum<StateEnum>> extend
      * @param wantedState The target state of the path
      */
     public void runStatesPath(StateEnum wantedState) {
-        GraphPath<StateEnum, Command> path = bfs.getPath(getCurrentState(), wantedState);
+        GraphPath<StateEnum, DefaultEdge> path = bfs.getPath(getCurrentState(), wantedState);
         if (path == null || isTransitioning())
             return;
 
@@ -236,7 +273,7 @@ public abstract class StateMachineBase<StateEnum extends Enum<StateEnum>> extend
             return;
         }
 
-        changeState(currentPath.get(0), false, false, true);
+        changeState(currentPath.get(0), false, true);
 
         currentPath.remove(0);
         if (currentPath.isEmpty())
@@ -270,7 +307,7 @@ public abstract class StateMachineBase<StateEnum extends Enum<StateEnum>> extend
     /**
      * @param start The start state
      * @param end The end state
-     * @return Whether there is an edge command connecting the start state to the end state.
+     * @return Whether there is an edge connecting the start state to the end state.
      */
     public boolean canTransitionTo(StateEnum start, StateEnum end) {
         return graph.containsEdge(start, end);
@@ -278,25 +315,17 @@ public abstract class StateMachineBase<StateEnum extends Enum<StateEnum>> extend
 
     /**
      * @param state The state
-     * @return Whether the robot can transition to this state: Whether there is an edge command connecting the current robot state to this state.
+     * @return Whether the robot can transition to this state: Whether there is an edge connecting the current robot state to this state.
      */
     public boolean canTransitionTo(StateEnum state) {
         return graph.containsEdge(getCurrentState(), state);
     }
 
     /**
-     * @return Whether the robot is currently transitioning from one state to another. Whether the statemachine is running an edge command.
+     * @return Whether the robot is currently transitioning from one state to another: the target state wasn't reached yet.
      */
     public boolean isTransitioning() {
-        return currentEdge != null;
-    }
-
-    /**
-     * @return The current edge/transition command.
-     * If the robot is transitioning from one state to another, the edge command will be returned. Otherwise, will return null.
-     */
-    public Command getCurrentEdgeCommand() {
-        return currentEdge;
+        return targetState != null;
     }
 
     /**
@@ -307,13 +336,10 @@ public abstract class StateMachineBase<StateEnum extends Enum<StateEnum>> extend
     }
 
     /**
-     * @return The target state the statemachine is currently transitioning to.
-     * If an edge command is running, the state the edge is transitioning to will be returned. Otherwise, will return null.
+     * @return The state the statemachine is currently transitioning to, or null if not transitioning.
      */
     public StateEnum getTargetState() {
-        if(currentEdge != null)
-            return graph.getEdgeTarget(currentEdge);
-        return null;
+        return targetState;
     }
 
     /**
@@ -348,52 +374,26 @@ public abstract class StateMachineBase<StateEnum extends Enum<StateEnum>> extend
     }
 
     /**
-     * Set in this function the commands to run in state transitions.
-     * And the state end conditions.
+     * Set in this function the graph's edges, the state commands, the at-state conditions and the state ends.
      *
-     * @see #addEdge(Enum, Enum, Command)
-     * @see #addStateEnd(Enum, StateEndCommand, Enum)
+     * @see #addEdge(Enum, Enum)
      * @see #addStateCommand(Enum, Command)
+     * @see #addAtState(Enum, BooleanSupplier)
+     * @see #addStateEnd(Enum, StateEndCommand, Enum)
      */
-    protected abstract void define();
+    protected void define() {}
 
     /**
-     * Add an edge command connecting the start state to the end state in the statemachine's graph.
-     * @param start The state the command will from.
-     * @param end The state the robot will be when the command finishes.
-     * @param command The transition command (Doesn't need to change the robot state, this is handled by the statemachine).
+     * Allow a transition from the start state to the end state.
+     * @param start The state to transition from.
+     * @param end The state to transition to.
      */
-    protected void addEdge(StateEnum start, StateEnum end, Command command) {
+    public void addEdge(StateEnum start, StateEnum end) {
         if (start.equals(end)) {
             System.out.println("[" + getName() + "] Start and end state of an edge cannot be the same");
             return;
         }
-        graph.addEdge(start, end, command);
-    }
-
-    /**
-     * Add a connection from the start state to the end state in the statemachine's graph.
-     * @param start The state to transition from.
-     * @param end The state the robot will be after.
-     */
-    protected void addEdge(StateEnum start, StateEnum end) {
-        addEdge(start, end, Commands.none());
-    }
-
-    /**
-     * Add edges from all start states to all end states.
-     * @param start The list of start states.
-     * @param end The list of end states.
-     * @param command The edge command.
-     */
-    protected void addEdge(List<StateEnum> start, List<StateEnum> end, Supplier<Command> command) {
-        for(StateEnum startState : start) {
-            for(StateEnum endState : end) {
-                if(startState != endState) {
-                    addEdge(startState, endState, command.get());
-                }
-            }
-        }
+        graph.addEdge(start, end);
     }
 
     /**
@@ -401,11 +401,11 @@ public abstract class StateMachineBase<StateEnum extends Enum<StateEnum>> extend
      * @param start The list of start states.
      * @param end The list of end states.
      */
-    protected void addEdge(List<StateEnum> start, List<StateEnum> end) {
+    public void addEdge(List<StateEnum> start, List<StateEnum> end) {
         for(StateEnum startState : start) {
             for(StateEnum endState : end) {
                 if(startState != endState) {
-                    addEdge(startState, endState, Commands.none());
+                    addEdge(startState, endState);
                 }
             }
         }
@@ -415,29 +415,9 @@ public abstract class StateMachineBase<StateEnum extends Enum<StateEnum>> extend
      * Add edges from all start states to the end state.
      * @param start The list of start states.
      * @param end The end state.
-     * @param command The edge command.
      */
-    protected void addEdge(List<StateEnum> start, StateEnum end, Supplier<Command> command) {
-        addEdge(start, List.of(end), command);
-    }
-
-    /**
-     * Add edges from all start states to the end state.
-     * @param start The list of start states.
-     * @param end The end state.
-     */
-    protected void addEdge(List<StateEnum> start, StateEnum end) {
-        addEdge(start, end, Commands::none);
-    }
-
-    /**
-     * Add edges from start state to all end states.
-     * @param start The start state.
-     * @param end The list of end states.
-     * @param command The edge command.
-     */
-    protected void addEdge(StateEnum start, List<StateEnum> end, Supplier<Command> command) {
-        addEdge(List.of(start), end, command);
+    public void addEdge(List<StateEnum> start, StateEnum end) {
+        addEdge(start, List.of(end));
     }
 
     /**
@@ -445,70 +425,96 @@ public abstract class StateMachineBase<StateEnum extends Enum<StateEnum>> extend
      * @param start The start state.
      * @param end The list of end states.
      */
-    protected void addEdge(StateEnum start, List<StateEnum> end) {
-        addEdge(start, end, Commands::none);
+    public void addEdge(StateEnum start, List<StateEnum> end) {
+        addEdge(List.of(start), end);
     }
 
     /**
      * Add edges from all states to the end state.
      * @param end The end state.
-     * @param command The edge command.
-     * @see #addEdge(Enum, Enum, Command)
      */
-    protected void addOmniEdge(StateEnum end, Supplier<Command> command) {
+    public void addOmniEdge(StateEnum end) {
         for(StateEnum state : stateEnumClass.getEnumConstants()) {
             if(state != end) {
-                addEdge(state, end, command.get());
+                addEdge(state, end);
             }
         }
     }
 
     /**
      * Add an end condition for a state.
-     * When the command finishes running, the statemachine will fire the transition command between the state to the wanted state.
+     * When the command finishes running, the statemachine will transition from the state to the wanted state.
      * The command MUST NOT convey actual logic, but should only be for waiting for some event.
      * For example, any waitUntil or waitTime commands are accepted.
      * @param state The state this end condition applies to.
      * @param waitCommand A command which represents an end condition which when finishes will transition to the state.
      * @param nextState The state to transition to when command finishes.
      */
-    protected void addStateEnd(StateEnum state, StateEndCommand waitCommand, StateEnum nextState) {
+    public void addStateEnd(StateEnum state, StateEndCommand waitCommand, StateEnum nextState) {
         stateEnds.get(state).put(waitCommand, nextState);
     }
 
     /**
      * Add an end condition for a state.
-     * When the condition is true, the statemachine will fire the transition command between the state to the wanted state.
+     * When the condition is true, the statemachine will transition from the state to the wanted state.
      * @param state The state this end condition applies to.
      * @param condition An end condition which when equals true will transition to the state.
      * @param nextState The state to transition to when command finishes.
      */
-    protected void addStateEnd(StateEnum state, BooleanSupplier condition, StateEnum nextState) {
+    public void addStateEnd(StateEnum state, BooleanSupplier condition, StateEnum nextState) {
         stateEnds.get(state).put(Commands.waitUntil(condition), nextState);
     }
 
 
     /**
      * Add an end condition for a state.
-     * When enough time passed since transitioning to this start, the statemachine will fire the transition command between the state to the wanted state.
+     * When enough time passed since transitioning to this start, the statemachine will transition from the state to the wanted state.
      * @param state The state this end condition applies to.
      * @param time Amount of time to wait before transition.
      * @param nextState The state to transition to when command finishes.
      */
-    protected void addStateEnd(StateEnum state, Time time, StateEnum nextState) {
+    public void addStateEnd(StateEnum state, Time time, StateEnum nextState) {
         stateEnds.get(state).put(Commands.waitTime(time), nextState);
     }
 
     /**
-     * Set a command to run when the robot is in the given state.
-     * The command starts running when a transition has ended and the target state is the given one.
-     * The command ends when starting a transition to another state.
+     * Set the command of a state: everything the hardware should do to get to the state and stay in it.
+     * The command starts when a transition to the state starts, and is cancelled when a transition to another state starts.
      * If the command finished early it will NOT be run again in a loop.
+     * Calling it again for the same state adds another command that runs in parallel.
      * @param state The state to set its command
-     * @param command The command to run on the state
+     * @param command The command of the state
      */
-    protected void addStateCommand(StateEnum state, Command command) {
-        stateCommands.put(state, command);
+    public void addStateCommand(StateEnum state, Command command) {
+        stateCommands.merge(state, command, (first, second) -> Commands.parallel(first, second));
+    }
+
+    /**
+     * Set how to know the hardware reached a state. Until the condition is true the machine is still transitioning.
+     * Compare measured values to this state's own targets, not to whatever goal the controller currently has.
+     * Calling it again for the same state adds a condition: all of them have to be true.
+     * @param state The state.
+     * @param condition True when the hardware is at the state.
+     */
+    public void addAtState(StateEnum state, BooleanSupplier condition) {
+        atStateConditions.merge(state, condition,
+            (first, second) -> () -> first.getAsBoolean() && second.getAsBoolean());
+    }
+
+    /**
+     * Set a state command that is an action with an end (for example: pump 3 times).
+     * The state counts as reached only when the command finishes.
+     * @param state The state.
+     * @param command The command of the state, must finish by itself.
+     */
+    public void addStateAction(StateEnum state, Command command) {
+        boolean[] done = { false };
+        addStateCommand(state, Commands.sequence(
+            Commands.runOnce(() -> done[0] = false),
+            command,
+            Commands.runOnce(() -> done[0] = true)
+        ));
+        addAtState(state, () -> done[0]);
     }
 
     /**
@@ -523,7 +529,7 @@ public abstract class StateMachineBase<StateEnum extends Enum<StateEnum>> extend
             if (outgoingEdges.isEmpty()) {
                 System.out.println("  (no outgoing edges)");
             } else {
-                for (Command edge : outgoingEdges) {
+                for (DefaultEdge edge : outgoingEdges) {
                     StateEnum target = graph.getEdgeTarget(edge);
                     System.out.println("  -> " + target);
                 }
