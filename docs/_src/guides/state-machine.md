@@ -1,251 +1,284 @@
 # State Machines
 
-## What is a state machine, and why bother
+NinjasLib's state machine is a **directed graph of states**. An enum lists the states, edges say which
+state may follow which, and each state says what the hardware does in it.
 
-Most subsystems, described honestly, are a small number of distinct *modes* plus the *events* that
-move between them: an intake is idle, or intaking, or holding a piece; a drivetrain is being driven
-by a controller, or following an autonomous path, or aiming at a target. Written as plain code, this
-usually turns into a scatter of booleans and `if` statements — `isIntaking`, `hasPiece`,
-`wasIntakingLastLoop` — checked in slightly different combinations in different places, until it's
-genuinely hard to say what states the subsystem can actually be in, or what's supposed to happen when
-moving between two of them.
+| Class | What it is |
+|---|---|
+| `StateMachineBase<S>` | The state machine: the graph, the states' logic and the transitions. A `SubsystemBase`. |
+| `StateSubsystem<S>` | Interface for a subsystem that adds its own logic to a shared machine. |
+| `StateEndCommand` | A sequence of waits, used as the condition for leaving a state. See [Commands](commands.md). |
+| `BackgroundCommand` | The slot the machine uses to run the current state command. See [Commands](commands.md). |
 
-A **state machine** makes that structure explicit instead of implicit. You draw it as a graph:
+## The idea: logic in states, not in edges
+
+An **edge carries no commands**. It only means "this transition is allowed". Everything the robot does is
+attached to a state:
+
+| A state can have | Added with | Meaning |
+|---|---|---|
+| State command | `addStateCommand` | What the hardware does to get to the state and stay in it |
+| At-state condition | `addAtState` | How to know the hardware got there |
+| State end | `addStateEnd` | When to leave the state by itself, and to where |
+
+You write each behavior once per state, instead of once per edge. Adding a new way into a state is one
+`addEdge` line.
 
 ```mermaid
 stateDiagram-v2
-    [*] --> IDLE
-    IDLE --> INTAKING
-    INTAKING --> HOLDING: beam break triggers
-    HOLDING --> FEEDING
-    INTAKING --> IDLE
-    HOLDING --> IDLE
-    FEEDING --> IDLE
+    [*] --> UNKNOWN
+    UNKNOWN --> IDLE
+    IDLE --> INTAKE
+    INTAKE --> IDLE: has piece
+    IDLE --> PREPARE
+    PREPARE --> SHOOT: at speed
+    SHOOT --> IDLE: after 1 s
 ```
 
-Each box is a state the subsystem can settle in; each arrow is a *transition* — something that runs
-while moving from one state to the other. The rules write themselves once the graph exists: the
-subsystem is in exactly one state at a time, and it can only reach another state by an arrow that's
-actually drawn. There's no such thing as an invalid transition to guard against in code, because an
-edge that was never added simply isn't a way to get there.
+## How a transition works
 
-`StateMachineBase<StateEnum>` is NinjasLib's implementation of this idea: an enum lists every state
-(the graph's vertices), and you wire up `Command`s between them (the graph's edges) inside `define()`.
-It extends `SubsystemBase`, so once constructed, its `periodic()` runs automatically every loop
-through the normal command scheduler — advancing transitions, firing timeouts, and running
-per-state background tasks, all described below.
+`changeState(B)` while in `A`:
 
-Reach for a state machine whenever a subsystem's behavior is naturally "in state X, doing Y, until Z
-happens," and you want the valid transitions — and what happens during them — to be one explicit,
-readable definition instead of state spread across booleans.
+1. The machine checks there is an edge `A -> B`. If not, nothing happens.
+2. `A`'s state ends and state command are cancelled.
+3. `B`'s state command starts. `getTargetState()` is now `B`, `getCurrentState()` is still `A`.
+4. Each loop the machine checks `B`'s at-state condition. The first loop is skipped, so the command and the
+   sensors have time to update. A state without a condition is reached on the next loop.
+5. `B` is reached: it becomes the current state and its state ends start. Its command **keeps running**.
+
+A transition that takes more than 5 seconds reports a Driver Station warning. It keeps waiting.
 
 ## Defining a state machine
 
-Subclass `StateMachineBase`, give it an enum, and build the graph inside `define()`:
+### One machine, several subsystems
+
+This is the recommended shape when states describe the whole robot. The **edges are in one place**, and
+**each subsystem says what it does** in every state.
+
+```java
+public enum RobotStates { UNKNOWN, IDLE, INTAKE, PREPARE, SHOOT }
+```
+
+```java
+public class Shooter extends SubsystemBase implements StateSubsystem<RobotStates> {
+    @Override
+    public void defineStates(StateMachineBase<RobotStates> machine) {
+        machine.addStateCommand(IDLE, stopCmd());
+        machine.addStateCommand(INTAKE, stopCmd());
+        machine.addStateCommand(PREPARE, spinUpCmd());
+        machine.addStateCommand(SHOOT, spinUpCmd());
+
+        machine.addStateEnd(PREPARE, this::atSpeed, SHOOT);
+        machine.addStateEnd(SHOOT, Seconds.of(1), IDLE);
+    }
+}
+```
+
+```java
+public class RobotContainer {
+    private final Intake intake = new Intake();
+    private final Shooter shooter = new Shooter();
+    private final StateMachineBase<RobotStates> machine =
+        new StateMachineBase<>(RobotStates.class, RobotStates.UNKNOWN, "Subsystems");
+
+    public RobotContainer() {
+        machine.setName("Robot"); // part of the log keys
+
+        machine.addEdge(UNKNOWN, IDLE);
+        machine.addEdge(IDLE, INTAKE);
+        machine.addEdge(INTAKE, IDLE);
+        machine.addEdge(IDLE, PREPARE);
+        machine.addEdge(PREPARE, SHOOT);
+        machine.addEdge(SHOOT, IDLE);
+
+        List.<StateSubsystem<RobotStates>>of(intake, shooter)
+            .forEach(subsystem -> subsystem.defineStates(machine));
+
+        machine.printGraph();
+    }
+}
+```
+
+When several subsystems use the same state:
+
+- their **state commands run in parallel**,
+- **all** their at-state conditions must be true before the state is reached,
+- each of their state ends is checked.
+
+### One subsystem, its own machine
+
+Extend the class and override `define()`:
 
 ```java
 public class Indexer extends StateMachineBase<Indexer.State> {
-    public enum State { IDLE, INTAKING, HOLDING, FEEDING }
+    public enum State { UNKNOWN, IDLE, FEEDING }
 
     public Indexer() {
-        super(State.class);
+        super(State.class, State.UNKNOWN, "Subsystems");
     }
 
     @Override
     protected void define() {
-        // A -> B transition commands. They don't need to change currentState themselves;
-        // the state machine advances the state once the command finishes.
-        addEdge(State.IDLE, State.INTAKING, Commands.runOnce(() -> motor.setPercent(0.6)));
-        addEdge(State.INTAKING, State.HOLDING, Commands.runOnce(() -> motor.setPercent(0)));
-        addEdge(State.HOLDING, State.FEEDING, Commands.runOnce(() -> motor.setPercent(1.0)));
+        addEdge(State.UNKNOWN, State.IDLE);
+        addEdge(State.IDLE, State.FEEDING);
+        addEdge(State.FEEDING, State.IDLE);
 
-        // From any state, force back to IDLE:
-        addOmniEdge(State.IDLE, () -> Commands.runOnce(() -> motor.setPercent(0)));
-
-        // Auto-transition once a condition becomes true, no explicit changeState() call needed:
-        addStateEnd(State.INTAKING, () -> beamBreak.get(), State.HOLDING);
-
-        // A command that keeps running for as long as the state machine stays in HOLDING:
-        addStateCommand(State.HOLDING, Commands.run(() -> motor.setPercent(0.05)));
-    }
-}
-```
-
-- **`addEdge(start, end, command)`** adds one transition. The command represents *what happens while
-  transitioning* — it does not need to (and should not) mutate `currentState` itself.
-  Overloads accept lists of start/end states to add many edges at once, and `addOmniEdge(end, ...)`
-  connects every other state to one destination (handy for a universal "abort"/"stow" transition).
-- **`addStateEnd(state, condition, nextState)`** auto-fires a transition once `condition` becomes true
-  while sitting in `state` — no explicit `changeState` call needed. The condition can be a
-  `BooleanSupplier`, a `Time` (wait this long), or a `StateEndCommand` (wait for a sequence of
-  wait-only commands). **The end condition must only represent waiting for an event — it must not run
-  actual subsystem logic**, since it may be evaluated/cancelled outside the normal transition
-  lifecycle.
-- **`addStateCommand(state, command)`** runs `command` for as long as the machine is settled in
-  `state` (started once the incoming transition finishes, stopped the moment a new transition starts).
-  Useful for a low background hold current, a status light, or similar "while in this state" behavior.
-
-## Driving transitions
-
-```java
-indexer.changeState(State.INTAKING);       // no-op if already transitioning elsewhere
-indexer.changeStateForce(State.HOLDING);   // reroutes even mid-transition, to the new target
-indexer.forceState(State.IDLE);            // jump directly, skipping any edge command
-
-// As a Command, for binding to a trigger:
-controller.a().onTrue(indexer.changeStateCommand(State.INTAKING));
-```
-
-- **`changeState`** only takes effect if there's a direct edge from the *current* state and the
-  machine isn't already transitioning.
-- **`changeStateForce`** also works while transitioning, rerouting from the current *target* state
-  instead — use this when a newer request should override one still in flight.
-- **`forceState`** skips the graph entirely: it cancels the current edge and any state-end commands,
-  and jumps straight to the given state without running a transition command. Use it for
-  initialization or emergency resets, not normal flow.
-
-## Multi-hop paths
-
-`runStatesPath(target)` finds the shortest path (BFS) from the current state to `target` through the
-defined edges, then automatically fires each transition in turn as the previous one completes:
-
-```java
-indexer.runStatesPath(State.FEEDING); // walks IDLE -> INTAKING -> HOLDING -> FEEDING automatically
-```
-
-If no path exists, or the machine is already transitioning, this does nothing. `isRunningPath()`,
-`getPathTarget()`, and `getCurrentPath()` let you inspect an in-progress path.
-
-## Querying state
-
-```java
-indexer.getCurrentState();      // settled state, or the state being transitioned FROM
-indexer.getTargetState();       // destination of an in-progress transition, or null
-indexer.isTransitioning();      // true while an edge command is running
-indexer.isInStates(State.HOLDING, State.FEEDING); // membership check across several states
-indexer.canTransitionTo(State.FEEDING);           // is there a direct edge from the current state?
-```
-
-## What happens under the hood each loop
-
-`periodic()` (called automatically since this is a `SubsystemBase`) does four things in order:
-
-1. If not transitioning, checks the current state's `addStateEnd` conditions and fires the first one
-   that's both finished and leads to a state the graph allows transitioning to.
-2. If the current transition command just finished, commits `currentState = targetState`, schedules
-   the new state's end conditions, and starts/stops its `addStateCommand` background task.
-3. If a multi-hop path is in progress, kicks off the next hop.
-4. Logs `Is Transitioning`, `Current State`, `Target State`, and `Path States` via `NinjasLogger`
-   under `<subsystem name>/State Machine/...`.
-
-The full transition graph is also printed to the console once at construction (right after
-`define()` returns), which is a quick way to sanity-check you wired up the edges you meant to.
-
-## The "continuous mode" pattern: omni-edges + state commands
-
-Some states aren't a momentary step on the way somewhere else — they're an ongoing *mode* that stays
-active until something explicitly switches out of it. Driving is the clearest example: a drivetrain
-is always being driven by exactly one thing (the driver's joysticks, an autonomous path, an
-aim-at-target routine, ...), and whichever one that is should keep running every loop until something
-else takes over. [`SwerveSubsystem` in Getting Started](../getting-started.md#the-shape-of-a-ninjaslib-based-robot)
-is built exactly this way. The graph for it looks like this:
-
-```mermaid
-stateDiagram-v2
-    DRIVER --> AUTO
-    AUTO --> DRIVER
-    DRIVER --> LOOK_HUB
-    LOOK_HUB --> DRIVER
-    AUTO --> LOOK_HUB
-    LOOK_HUB --> AUTO
-```
-
-Every state can reach every other state directly — which is exactly what `addOmniEdge` is for:
-`addOmniEdge(LOOK_HUB, ...)` adds an edge from every *other* state into `LOOK_HUB` in one call, so any
-mode can hand off to any other mode on demand. Pair that with `addStateCommand`, which supplies the
-behavior that runs continuously for as long as you stay in that mode:
-
-```java
-addOmniEdge(LOOK_HUB, () -> Commands.runOnce(() -> SwerveController.get().setChannel("Look Hub")));
-addStateCommand(LOOK_HUB, Commands.run(() ->
-    SwerveController.get().setControl(aimAtTarget(), "Look Hub")
-));
-```
-
-The omni-edge is the (usually instant) hand-off into the mode; the state command is the mode itself,
-re-evaluated every loop until something transitions out. This is also why
-[`SwerveController`'s channel gate](swerve.md#sharing-the-drivetrain-safely-between-commands) exists:
-with several state commands all technically capable of calling `Swerve.get().drive(...)`, the channel
-check is what guarantees only the *current* state's command actually reaches the motors.
-
-## Multiple state machines can coexist
-
-There's no limit to how many `StateMachineBase`s a robot has, and they don't need to know about each
-other to work correctly — each one is its own independent `SubsystemBase`, registered with and ticked
-by the command scheduler on its own. A drivetrain state machine, an intake state machine, and a
-shooting-sequence state machine can all run side by side, each with its own graph, none of them aware
-the others exist:
-
-```mermaid
-stateDiagram-v2
-    state "Robot" as robot {
-        state "SwerveSubsystem" as swerve {
-            [*] --> DRIVER
-            DRIVER --> LOOK_HUB
-            LOOK_HUB --> DRIVER
-        }
-        --
-        state "ShootSubsystem" as shoot {
-            [*] --> IDLE
-            IDLE --> PREPARE
-            PREPARE --> SHOOTING : swerve reaches LOOK_HUB and is on-target
-            SHOOTING --> IDLE
-        }
-    }
-```
-
-But they often *do* want to coordinate — and since a state machine is just a subsystem with a public
-API (`changeState`, `getCurrentState`, whatever custom methods you add), one state machine's
-transition command can drive another one exactly like it would call any other subsystem:
-
-```java
-public class ShootSubsystem extends StateMachineBase<ShootSubsystem.ShootState> {
-    public enum ShootState { IDLE, PREPARE, SHOOTING }
-
-    private final SwerveSubsystem swerve;
-    private final Shooter shooter;
-
-    public ShootSubsystem(SwerveSubsystem swerve, Shooter shooter) {
-        super(ShootState.class);
-        currentState = ShootState.IDLE;
-        this.swerve = swerve;
-        this.shooter = shooter;
+        addStateCommand(State.IDLE, Commands.runOnce(() -> setPercent(0)));
+        addStateCommand(State.FEEDING, Commands.runOnce(() -> setPercent(1)));
+        addStateEnd(State.FEEDING, () -> !hasPiece(), State.IDLE);
     }
 
     @Override
-    protected void define() {
-        addEdge(ShootState.IDLE, ShootState.PREPARE,
-            swerve.changeStateCommand(SwerveSubsystem.SwerveState.LOOK_HUB));
-
-        // Wait for the OTHER state machine to actually reach its target before shooting:
-        addStateEnd(ShootState.PREPARE,
-            () -> swerve.getCurrentState() == SwerveSubsystem.SwerveState.LOOK_HUB && swerve.atGoal(),
-            ShootState.SHOOTING);
-
-        addStateCommand(ShootState.SHOOTING, shooter.runCmd());
-        addOmniEdge(ShootState.IDLE, shooter::stopCmd);
+    public void periodic() {
+        // read your sensors first
+        super.periodic();
     }
 }
 ```
 
-`ShootSubsystem` never touches `Swerve` or `SwerveController` directly — it only calls
-`SwerveSubsystem`'s own public methods, the same way any other piece of code would. This is the same
-principle as any other subsystem dependency: pass the sibling in (here, through the constructor)
-and call its public API.
+!!! note "`define()` runs inside the base constructor"
+    Your class's fields are not set yet when `define()` runs. Don't read them there directly (inside a
+    lambda that runs later is fine), and create anything `define()` needs before the machine.
 
-!!! note "Construction order matters"
-    `define()` runs *during* `super(StateEnum.class)`, i.e. before the rest of your constructor body
-    executes. If `define()` reaches for a sibling subsystem — through a constructor parameter as
-    above, or a static getter like `RobotContainer.getSwerve()` — that sibling must already exist by
-    the time this state machine is constructed. In practice this just means: build state machines
-    that depend on other subsystems *after* those subsystems, in `RobotContainer`.
+## Function reference
+
+### Creating
+
+| Function | What it does |
+|---|---|
+| `StateMachineBase(states, startingState, logPrefix)` | Creates the graph with every enum value as a state, then calls `define()`. The starting state is only a label: nothing runs for it until it is entered. |
+| `define()` | Override to build the graph. Does nothing by default. |
+| `defineStates(machine)` | `StateSubsystem`'s single method: add the subsystem's commands, conditions and ends. |
+| `printGraph()` | Prints every state and its edges. Runs by itself after `define()` if it added edges. |
+
+### Edges
+
+| Function | What it does |
+|---|---|
+| `addEdge(start, end)` | Allows one transition. An edge from a state to itself is ignored. |
+| `addEdge(List starts, end)` | From each of the states to one state. |
+| `addEdge(start, List ends)` | From one state to each of the states. |
+| `addEdge(List starts, List ends)` | Every start to every end. |
+| `addOmniEdge(end)` | From every other state to `end`. |
+
+### State logic
+
+| Function | What it does |
+|---|---|
+| `addStateCommand(state, command)` | Starts when a transition to the state starts, cancelled when a transition to another state starts. Runs once, it is not repeated if it finishes. Calling again adds a parallel command. |
+| `addAtState(state, condition)` | The state is reached only when the condition is true. Calling again adds a condition, and all must be true. |
+| `addStateAction(state, command)` | A command with an end (pump 3 times). The state is reached when it finishes. |
+| `addStateEnd(state, BooleanSupplier, next)` | Leave to `next` when the condition is true. |
+| `addStateEnd(state, Time, next)` | Leave to `next` after this long in the state, counted from when it was reached. |
+| `addStateEnd(state, StateEndCommand, next)` | Leave to `next` when a sequence of waits finishes. |
+
+State ends are checked only after the state was reached, and only work if there is an edge `state -> next`.
+If two ends of one state are true in the same loop, which one wins is not defined.
+
+### Driving the machine
+
+| Function | What it does |
+|---|---|
+| `changeState(state)` | Follows the edge from the current state. Ignored while transitioning. |
+| `changeStateForce(state)` | Also works while transitioning: follows the edge from the **target** state. |
+| `runStatesPath(state)` | Goes through the shortest path, one state at a time. Ignored while transitioning. Don't pass the current state, it throws. |
+| `forceState(state)` | Jumps there ignoring the graph, and **runs its state command**. No at-state check. |
+| `assumeState(state)` | Only sets where the robot is. Cancels the running command and ends, runs nothing. |
+| `changeStateCommand(state)` | `changeState` as an instant command, for triggers. |
+| `changeStateForceCommand(state)` | `changeStateForce` as an instant command. |
+| `forceStateCommand(state)` | `forceState` as an instant command. |
+
+The instant commands finish immediately. To wait for a state, add
+`Commands.waitUntil(() -> machine.isInStates(SHOOT))`.
+
+### Reading the state
+
+| Function | Returns |
+|---|---|
+| `getCurrentState()` | The state the robot is in. While transitioning, the state it left. |
+| `getTargetState()` | Where it is going, or `null`. |
+| `isTransitioning()` | Whether the target wasn't reached yet. |
+| `isInStates(states...)` | Whether the current state is one of these. |
+| `canTransitionTo(state)` | Whether there is an edge from the current state. |
+| `canTransitionTo(start, end)` | Whether there is an edge between the two. |
+| `isRunningPath()` | Whether a path has more steps waiting. |
+| `getPathTarget()` | The last state of the path, or `null`. |
+| `getCurrentPath()` | The steps still waiting, or `null`. |
+| `periodic()` | Checks ends and arrival, and logs. Runs by itself; if you override it, call `super.periodic()`. |
+
+Log keys are `<logPrefix>/<name>/State Machine/...`: `Is Transitioning`, `Current State`, `Target State`
+and `Path States`.
+
+## Best practices
+
+**Design the graph for safety.** An edge is a promise that going directly from one state to the other can't
+break the robot. If it can, don't add the edge: add a state in the middle.
+
+**Say what every subsystem does in every state.** A state command is cancelled when you leave, but a motor
+that was told to run keeps running. A state that needs it stopped must say so. A `switch` over the enum with
+no `default` makes the compiler check that you handled every state:
+
+```java
+private Command commandFor(RobotStates state) {
+    return switch (state) {
+        case UNKNOWN -> Commands.none();
+        case IDLE, INTAKE -> stopCmd();
+        case PREPARE, SHOOT -> spinUpCmd();
+    };
+}
+
+for (RobotStates state : RobotStates.values())
+    machine.addStateCommand(state, commandFor(state));
+```
+
+**Create a new command on every call.** Write `stopCmd()` as a method that returns a new command. A command
+object that was composed with another can't be scheduled alone somewhere else.
+
+**Commands of one state must not share requirements.** They run in one parallel group, which WPILib refuses
+to build if two of them require the same subsystem.
+
+**Make state commands safe to restart.** Two states with the same behavior still cancel and start it again.
+Reset counters and timers when the command starts.
+
+**Compare measurements to this state's own target.** Right after a transition a controller's "at goal" may
+still refer to the previous goal.
+
+```java
+machine.addAtState(CLOSED, () -> Math.abs(getPosition() - kClosed) < kTolerance);
+```
+
+**Only wait in state ends.** A state end decides *when to leave*. Moving hardware belongs in the state command.
+
+**Don't use a condition that can stay false.** A jammed mechanism leaves the machine transitioning, and
+`changeState` is ignored meanwhile. Use `changeStateForce` for buttons that must always work, and give such
+states an edge out.
+
+**Start from `UNKNOWN`.** At the start of a mode call `assumeState(UNKNOWN)`, then `changeStateForce` to the
+first real state.
+
+**Don't change states while disabled.** WPILib does not schedule normal commands while disabled, so the
+state would change without its command running.
+
+**Keep button logic in one place.** Put methods such as `shoot()` or `stopShooting()` next to the edges, and
+let triggers call them.
+
+## Troubleshooting
+
+| Problem | Usual reason |
+|---|---|
+| `changeState` does nothing | No edge from the current state, or the machine is still transitioning |
+| Stuck transitioning, warning after 5 s | An at-state condition never becomes true |
+| A state end never fires | No edge to its next state, or the state wasn't reached yet |
+| The starting state does nothing | Its command only runs after the state is entered |
+| `IllegalArgumentException` about requirements | Two commands of one state require the same subsystem |
+| A motor keeps running in the next state | That state's command doesn't stop it |
+
+## Moving from edge commands
+
+| Before | Now |
+|---|---|
+| `addEdge(A, B, command)` | `addEdge(A, B)` and `addStateCommand(B, command)` |
+| `addOmniEdge(B, () -> command)` | `addOmniEdge(B)` and `addStateCommand(B, command)` |
+| An edge command ending with `waitUntil(...)` | `addAtState(B, ...)` |
+| An edge command that must finish | `addStateAction(B, command)` |
+| `getCurrentEdgeCommand()` | Removed. Use `isTransitioning()` and `getTargetState()`. |

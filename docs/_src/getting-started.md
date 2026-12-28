@@ -62,15 +62,14 @@ Two subsystems come up on essentially every NinjasLib robot: a drivetrain subsys
 
 ```java
 public class SwerveSubsystem extends StateMachineBase<SwerveSubsystem.SwerveState> {
-    public enum SwerveState { DRIVER, AUTO }
+    public enum SwerveState { UNKNOWN, DRIVER, AUTO }
 
     private final DoubleSupplier driverLeftX, driverLeftY, driverRightX, driverRightY;
     private SwerveSpeeds autoInput = new SwerveSpeeds();
 
     public SwerveSubsystem(DoubleSupplier driverLeftX, DoubleSupplier driverLeftY,
                             DoubleSupplier driverRightX, DoubleSupplier driverRightY) {
-        super(SwerveState.class);
-        currentState = SwerveState.DRIVER;
+        super(SwerveState.class, SwerveState.UNKNOWN, "Subsystems");
 
         this.driverLeftX = driverLeftX;
         this.driverLeftY = driverLeftY;
@@ -85,13 +84,17 @@ public class SwerveSubsystem extends StateMachineBase<SwerveSubsystem.SwerveStat
 
     @Override
     protected void define() {
-        // Whichever mode is active continuously feeds SwerveController through its own channel;
-        // an omni-edge lets any other mode switch into it on demand.
-        addOmniEdge(SwerveState.DRIVER, () -> Commands.runOnce(() -> SwerveController.get().setChannel("Driver")));
-        addStateCommand(SwerveState.DRIVER, Commands.run(() -> SwerveController.get().setControl(getDriverInput(), "Driver")));
+        // Every mode can be entered from every other state.
+        addOmniEdge(SwerveState.DRIVER);
+        addOmniEdge(SwerveState.AUTO);
 
-        addOmniEdge(SwerveState.AUTO, () -> Commands.runOnce(() -> SwerveController.get().setChannel("Auto")));
-        addStateCommand(SwerveState.AUTO, Commands.run(() -> SwerveController.get().setControl(autoInput, "Auto")));
+        // While in a mode, claim the channel and keep feeding SwerveController.
+        addStateCommand(SwerveState.DRIVER, Commands.sequence(
+            Commands.runOnce(() -> SwerveController.get().setChannel("Driver")),
+            Commands.run(() -> SwerveController.get().setControl(getDriverInput(), "Driver"))));
+        addStateCommand(SwerveState.AUTO, Commands.sequence(
+            Commands.runOnce(() -> SwerveController.get().setChannel("Auto")),
+            Commands.run(() -> SwerveController.get().setControl(autoInput, "Auto"))));
     }
 
     private SwerveSpeeds getDriverInput() {
@@ -112,13 +115,11 @@ public class SwerveSubsystem extends StateMachineBase<SwerveSubsystem.SwerveStat
 }
 ```
 
-This is a deliberately trimmed-down version — see [State Machines](guides/state-machine.md) for why
-this pattern (an omni-edge into a mode, plus a state command that continuously drives it) is the
-right shape for "the drivetrain is always in exactly one mode," and [Swerve Drive](guides/swerve.md)
-for everything `Swerve`/`SwerveController` themselves offer. A real drivetrain subsystem usually grows
-several more states this way (aiming at a goal, snapping to a fixed angle, following a scoring
-target, ...), all sharing the same `SwerveController` channel gate so exactly one of them drives at a
-time.
+Call `changeStateForce(SwerveState.DRIVER)` in `teleopInit()` and `changeStateForce(SwerveState.AUTO)` in
+`autonomousInit()`. This is a deliberately trimmed-down version: see [State Machines](guides/state-machine.md)
+for how states, edges and state commands work, and [Swerve Drive](guides/swerve.md) for everything
+`Swerve`/`SwerveController` themselves offer. All states share the `SwerveController` channel gate, so exactly
+one of them drives at a time.
 
 `Vision` doesn't need to be a state machine — a plain `SubsystemBase` that owns it and feeds
 `RobotPose` each loop is enough:

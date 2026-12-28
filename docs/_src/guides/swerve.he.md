@@ -261,7 +261,7 @@ Swerve.get().drive(new SwerveSpeeds(velocityToTarget, omegaAtTarget, true));
 
 כשכמה פקודות עלולות לרצות לנהוג בסוורב (שליטת נהג, כיוון אוטומטי, רצף ניקוד), `setControl`/`setChannel`
 מתפקד כמנגנון בעלות פשוט במקום להסתמך רק על מערכת ה-requirements של WPILib. קוראים לאלה מהפקודות שרוצות לנהוג - `setChannel` פעם אחת כשפקודה מתחילה (למשל ב-
-`initialize()`, או ב-omni-edge אל מצב), `setControl` בכל לולאה כל עוד היא רצה:
+`initialize()`, או בתחילת פקודת מצב), `setControl` בכל לולאה כל עוד היא רצה:
 
 ```java
 // מי שאמור כרגע להיות רשאי לנהוג תופס את הערוץ:

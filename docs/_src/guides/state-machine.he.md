@@ -1,238 +1,280 @@
 # מכונות מצבים
 
-## מה זו מכונת מצבים, ולמה בכלל
+מכונת המצבים של NinjasLib היא **גרף מכוון של מצבים**. enum מפרט את המצבים, קשתות אומרות איזה מצב יכול
+לבוא אחרי איזה, וכל מצב אומר מה החומרה עושה בו.
 
-רוב תת-המערכות, אם מתארים אותן בכנות, הן מספר קטן של *מצבים* מובחנים, בתוספת ה*אירועים* שעוברים
-בינם: קולט הוא idle, או intaking, או מחזיק חלק; שילדת הינע נשלטת על ידי הנהג, או עוקבת אחר מסלול
-אוטונומי, או מכוונת למטרה. כתוב כקוד רגיל, זה בדרך כלל מתגלגל לפיזור של בוליאנים ותנאי `if` -
-`isIntaking`, `hasPiece`, `wasIntakingLastLoop` - שנבדקים בשילובים קצת שונים במקומות שונים, עד
-שקשה באמת לדעת באילו מצבים תת-המערכת בכלל יכולה להיות, או מה אמור לקרות כשעוברים בין שניים מהם.
+| מחלקה | מה היא |
+|---|---|
+| `StateMachineBase<S>` | מכונת המצבים: הגרף, הלוגיקה של המצבים והמעברים. זו `SubsystemBase`. |
+| `StateSubsystem<S>` | ממשק לתת־מערכת שמוסיפה את הלוגיקה שלה למכונה משותפת. |
+| `StateEndCommand` | רצף המתנות, משמש כתנאי ליציאה ממצב. ראו [פקודות](commands.md). |
+| `BackgroundCommand` | ה"תא" שבו המכונה מריצה את פקודת המצב הנוכחית. ראו [פקודות](commands.md). |
 
-**מכונת מצבים** הופכת את המבנה הזה למפורש במקום מרומז. מציירים אותו כגרף:
+## הרעיון: הלוגיקה במצבים, לא בקשתות
+
+**קשת לא מכילה פקודות**. המשמעות שלה היא רק "המעבר הזה מותר". כל מה שהרובוט עושה שייך למצב:
+
+| למצב יכולים להיות | מוסיפים עם | משמעות |
+|---|---|---|
+| פקודת מצב | `addStateCommand` | מה החומרה עושה כדי להגיע למצב ולהישאר בו |
+| תנאי הגעה | `addAtState` | איך יודעים שהחומרה הגיעה |
+| סוף מצב | `addStateEnd` | מתי לצאת מהמצב לבד, ולאן |
+
+כותבים כל התנהגות פעם אחת לכל מצב, במקום פעם אחת לכל קשת. דרך חדשה להיכנס למצב היא שורת `addEdge` אחת.
 
 ```mermaid
 stateDiagram-v2
-    [*] --> IDLE
-    IDLE --> INTAKING
-    INTAKING --> HOLDING: beam break triggers
-    HOLDING --> FEEDING
-    INTAKING --> IDLE
-    HOLDING --> IDLE
-    FEEDING --> IDLE
+    [*] --> UNKNOWN
+    UNKNOWN --> IDLE
+    IDLE --> INTAKE
+    INTAKE --> IDLE: has piece
+    IDLE --> PREPARE
+    PREPARE --> SHOOT: at speed
+    SHOOT --> IDLE: after 1 s
 ```
 
-כל תיבה היא מצב שתת-המערכת יכולה להתייצב בו; כל חץ הוא *מעבר* - משהו שרץ בזמן המעבר ממצב אחד לשני.
-הכללים כותבים את עצמם ברגע שהגרף קיים: תת-המערכת נמצאת בדיוק במצב אחד בכל רגע, והיא יכולה להגיע
-למצב אחר רק על ידי חץ שבאמת מצויר. אין דבר כזה מעבר לא תקין לשמור עליו בקוד, כיוון שקשת שאף פעם
-לא נוספה פשוט לא היא דרך להגיע לשם.
+## איך עובד מעבר
 
-`StateMachineBase<StateEnum>` הוא המימוש של NinjasLib לרעיון הזה: enum מפרט את כל המצבים (קודקודי
-הגרף), ואתם מחברים `Command`ים ביניהם (קשתות הגרף) בתוך `define()`. היא נגזרת מ-`SubsystemBase`, כך
-שברגע שהיא נבנית, ה-`periodic()` שלה רץ אוטומטית בכל לולאה דרך מתזמן הפקודות הרגיל - מקדם מעברים,
-מפעיל תנאי סיום, ומריץ משימות רקע לפי מצב, כל אלה מתוארים בהמשך.
+`changeState(B)` כשנמצאים ב־`A`:
 
-להשתמש במכונת מצבים כל פעם שההתנהגות של תת-מערכת היא באופן טבעי "במצב X, עושה Y, עד ש-Z קורה",
-וכשרוצים שהמעברים התקינים - ומה שקורה בזמנם - יהיו הגדרה אחת מפורשת וקריאה במקום מצב מפוזר על
-פני בוליאנים.
+1. המכונה בודקת שיש קשת `A -> B`. אם אין, לא קורה כלום.
+2. סופי המצב ופקודת המצב של `A` מבוטלים.
+3. פקודת המצב של `B` מתחילה. מעכשיו `getTargetState()` הוא `B`, ו־`getCurrentState()` עדיין `A`.
+4. בכל לולאה המכונה בודקת את תנאי ההגעה של `B`. הלולאה הראשונה מדולגת, כדי שהפקודה והחיישנים יספיקו
+   להתעדכן. למצב בלי תנאי מגיעים בלולאה הבאה.
+5. הגענו ל־`B`: הוא הופך למצב הנוכחי וסופי המצב שלו מתחילים. הפקודה שלו **ממשיכה לרוץ**.
+
+מעבר שנמשך יותר מ־5 שניות מדווח אזהרה ב־Driver Station, וממשיך לחכות.
 
 ## הגדרת מכונת מצבים
 
-יורשים מ-`StateMachineBase`, נותנים לה enum, ובונים את הגרף בתוך `define()`:
+### מכונה אחת, כמה תת־מערכות
+
+זה המבנה המומלץ כשהמצבים מתארים את הרובוט כולו. **הקשתות נמצאות במקום אחד**, ו**כל תת־מערכת אומרת מה
+היא עושה** בכל מצב.
+
+```java
+public enum RobotStates { UNKNOWN, IDLE, INTAKE, PREPARE, SHOOT }
+```
+
+```java
+public class Shooter extends SubsystemBase implements StateSubsystem<RobotStates> {
+    @Override
+    public void defineStates(StateMachineBase<RobotStates> machine) {
+        machine.addStateCommand(IDLE, stopCmd());
+        machine.addStateCommand(INTAKE, stopCmd());
+        machine.addStateCommand(PREPARE, spinUpCmd());
+        machine.addStateCommand(SHOOT, spinUpCmd());
+
+        machine.addStateEnd(PREPARE, this::atSpeed, SHOOT);
+        machine.addStateEnd(SHOOT, Seconds.of(1), IDLE);
+    }
+}
+```
+
+```java
+public class RobotContainer {
+    private final Intake intake = new Intake();
+    private final Shooter shooter = new Shooter();
+    private final StateMachineBase<RobotStates> machine =
+        new StateMachineBase<>(RobotStates.class, RobotStates.UNKNOWN, "Subsystems");
+
+    public RobotContainer() {
+        machine.setName("Robot"); // part of the log keys
+
+        machine.addEdge(UNKNOWN, IDLE);
+        machine.addEdge(IDLE, INTAKE);
+        machine.addEdge(INTAKE, IDLE);
+        machine.addEdge(IDLE, PREPARE);
+        machine.addEdge(PREPARE, SHOOT);
+        machine.addEdge(SHOOT, IDLE);
+
+        List.<StateSubsystem<RobotStates>>of(intake, shooter)
+            .forEach(subsystem -> subsystem.defineStates(machine));
+
+        machine.printGraph();
+    }
+}
+```
+
+כשכמה תת־מערכות משתמשות באותו מצב:
+
+- פקודות המצב שלהן **רצות במקביל**,
+- **כל** תנאי ההגעה שלהן צריכים להתקיים כדי להגיע למצב,
+- כל אחד מסופי המצב שלהן נבדק.
+
+### תת־מערכת אחת עם מכונה משלה
+
+יורשים מהמחלקה ודורסים את `define()`:
 
 ```java
 public class Indexer extends StateMachineBase<Indexer.State> {
-    public enum State { IDLE, INTAKING, HOLDING, FEEDING }
+    public enum State { UNKNOWN, IDLE, FEEDING }
 
     public Indexer() {
-        super(State.class);
+        super(State.class, State.UNKNOWN, "Subsystems");
     }
 
     @Override
     protected void define() {
-        // פקודות מעבר A -> B. הן לא צריכות לשנות את currentState בעצמן;
-        // מכונת המצבים מקדמת את המצב בעצמה כשהפקודה מסתיימת.
-        addEdge(State.IDLE, State.INTAKING, Commands.runOnce(() -> motor.setPercent(0.6)));
-        addEdge(State.INTAKING, State.HOLDING, Commands.runOnce(() -> motor.setPercent(0)));
-        addEdge(State.HOLDING, State.FEEDING, Commands.runOnce(() -> motor.setPercent(1.0)));
+        addEdge(State.UNKNOWN, State.IDLE);
+        addEdge(State.IDLE, State.FEEDING);
+        addEdge(State.FEEDING, State.IDLE);
 
-        // מכל מצב, לכפות חזרה ל-IDLE:
-        addOmniEdge(State.IDLE, () -> Commands.runOnce(() -> motor.setPercent(0)));
-
-        // מעבר אוטומטי כשתנאי הופך לאמת, בלי צריך לקרוא ל-changeState() בעצמכם:
-        addStateEnd(State.INTAKING, () -> beamBreak.get(), State.HOLDING);
-
-        // פקודה שממשיכה לרוץ כל עוד מכונת המצבים נשארת ב-HOLDING:
-        addStateCommand(State.HOLDING, Commands.run(() -> motor.setPercent(0.05)));
-    }
-}
-```
-
-- **`addEdge(start, end, command)`** מוסיף מעבר אחד. הפקודה מייצגת *מה קורה בזמן המעבר* - היא לא
-  צריכה (ולא כדאי) לשנות את `currentState` בעצמה. יש overloads שמקבלים רשימות של מצבי start/end
-  להוספת הרבה קשתות בבת אחת, ו-`addOmniEdge(end, ...)` מחבר כל מצב אחר ליעד אחד (שימושי למעבר
-  אוניברסלי של "בטל"/"אחסן").
-- **`addStateEnd(state, condition, nextState)`** מפעיל מעבר אוטומטית כש-`condition` הופך לאמת
-  בזמן שנמצאים ב-`state` - בלי צריך קריאה מפורשת ל-`changeState`. התנאי יכול להיות `BooleanSupplier`,
-  `Time` (חכה כך וכך זמן), או `StateEndCommand` (חכה לרצף של פקודות חכייה בלבד). **תנאי הסיום מוכרח
-  לייצג המתנה לאירוע בלבד - הוא לא צריך להריץ לוגיקה אמיתית של תת-המערכת**, כיוון שהוא עלול
-  להיבדק/להתבטל מחוץ למחזור החיים הרגיל של המעבר.
-- **`addStateCommand(state, command)`** מריצה את `command` כל עוד המכונה מיושבת ב-`state` (מתחילה
-  ברגע שהמעבר הנכנס מסתיים, נעצרת ברגע שמעבר חדש מתחיל). שימושי להחזקת זרם נמוך ברקע, נורית סטטוס,
-  או התנהגות דומה של "כל עוד במצב הזה".
-
-## הפעלת מעברים
-
-```java
-indexer.changeState(State.INTAKING);       // no-op אם כבר עוברים למצב אחר
-indexer.changeStateForce(State.HOLDING);   // מנתב מחדש אפילו באמצע מעבר, ליעד החדש
-indexer.forceState(State.IDLE);            // דילוג ישיר, בלי להריץ פקודת מעבר
-
-// כ-Command, לקישור לטריגר:
-controller.a().onTrue(indexer.changeStateCommand(State.INTAKING));
-```
-
-- **`changeState`** משפיע רק אם יש קשת ישירה מהמצב *הנוכחי* והמכונה לא כבר באמצע מעבר.
-- **`changeStateForce`** עובד גם באמצע מעבר, ומנתב מחדש מהמצב *היעד* הנוכחי במקום - להשתמש בזה
-  כשבקשה חדשה יותר צריכה לעקוף אחת שכבר בדרך.
-- **`forceState`** מדלג על הגרף לחלוטין: הוא מבטל את הקשת הנוכחית ואת פקודות סיום המצב, וקופץ ישר
-  למצב הנתון בלי להריץ פקודת מעבר. להשתמש בזה לאתחול או לאיפוס חירום, לא לזרימה רגילה.
-
-## מסלולים מרובי-שלבים
-
-`runStatesPath(target)` מוצא את המסלול הקצר ביותר (BFS) מהמצב הנוכחי ל-`target` דרך הקשתות
-המוגדרות, ואז מפעיל אוטומטית כל מעבר בתורו כשהקודם מסתיים:
-
-```java
-indexer.runStatesPath(State.FEEDING); // עובר IDLE -> INTAKING -> HOLDING -> FEEDING אוטומטית
-```
-
-אם אין מסלול, או שהמכונה כבר באמצע מעבר, זה לא עושה כלום. `isRunningPath()`, `getPathTarget()`,
-ו-`getCurrentPath()` מאפשרים לבדוק מסלול שבתהליך.
-
-## שאילתת מצב
-
-```java
-indexer.getCurrentState();      // מצב מיושב, או המצב שעוברים ממנו
-indexer.getTargetState();       // יעד של מעבר בתהליך, או null
-indexer.isTransitioning();      // true כל עוד פקודת קשת רצה
-indexer.isInStates(State.HOLDING, State.FEEDING); // בדיקת שייכות לכמה מצבים
-indexer.canTransitionTo(State.FEEDING);           // יש קשת ישירה מהמצב הנוכחי?
-```
-
-## מה קורה מתחת למכסה בכל לולאה
-
-`periodic()` (שנקרא אוטומטית כיוון שזו `SubsystemBase`) עושה ארבע פעולות בסדר הזה:
-
-1. אם לא באמצע מעבר, בודק את תנאי `addStateEnd` של המצב הנוכחי, ומפעיל את הראשון שגם הסתיים וגם
-   מוביל למצב שהגרף מתיר מעבר אליו.
-2. אם פקודת המעבר הנוכחית בדיוק הסתיימה, מקבע `currentState = targetState`, מתזמן את תנאי הסיום
-   של המצב החדש, ומתחיל/מפסיק את משימת הרקע (`addStateCommand`) שלו.
-3. אם מסלול מרובה-שלבים בתהליך, מפעיל את השלב הבא.
-4. מתעד `Is Transitioning`, `Current State`, `Target State`, ו-`Path States` דרך `NinjasLogger`
-   תחת `<שם תת-המערכת>/State Machine/...`.
-
-גרף המעברים המלא גם נדפס לקונסולה פעם אחת בבנייה (ממש אחרי ש-`define()` מסתיים), מה שהוא דרך
-מהירה לבדוק שחיברתם את הקשתות שהתכוונתם.
-
-## דפוס "המצב הרציף": omni-edges + state commands
-
-חלק מהמצבים הם לא שלב רגעי בדרך למקום אחר - הם *מצב* מתמשך שנשאר פעיל עד שמשהו במפורש עובר ממנו.
-נהיגה היא הדוגמה הברורה ביותר: שילדת הינע תמיד נשלטת בדיוק על ידי דבר אחד (הג'ויסטיקים של הנהג,
-מסלול אוטונומי, שגרת כיוון-למטרה, ...), ומה שזה יהיה צריך להמשיך לרוץ בכל לולאה עד שדבר אחר משתלט.
-[`SwerveSubsystem` באיך מתחילים](../getting-started.md) נבנית
-בדיוק כך. הגרף שלה נראה כך:
-
-```mermaid
-stateDiagram-v2
-    DRIVER --> AUTO
-    AUTO --> DRIVER
-    DRIVER --> LOOK_HUB
-    LOOK_HUB --> DRIVER
-    AUTO --> LOOK_HUB
-    LOOK_HUB --> AUTO
-```
-
-כל מצב יכול להגיע לכל מצב אחר ישירות - שזה בדיוק מה ש-`addOmniEdge` בשבילו: `addOmniEdge(LOOK_HUB,
-...)` מוסיף קשת מכל מצב *אחר* לתוך `LOOK_HUB` בקריאה אחת, כך שכל מצב יכול להעביר שליטה לכל מצב
-אחר על פי דרישה. משלבים את זה עם `addStateCommand`, שמספקת את ההתנהגות שרצה ברציפות כל עוד נשארים
-במצב הזה:
-
-```java
-addOmniEdge(LOOK_HUB, () -> Commands.runOnce(() -> SwerveController.get().setChannel("Look Hub")));
-addStateCommand(LOOK_HUB, Commands.run(() ->
-    SwerveController.get().setControl(aimAtTarget(), "Look Hub")
-));
-```
-
-ה-omni-edge הוא ההעברה (בדרך כלל מיידית) לתוך המצב; ה-state command הוא המצב עצמו, מוערך מחדש בכל
-לולאה עד שמשהו עובר ממנו. זאת גם הסיבה ש[שער הערוץ של `SwerveController`](swerve.md) קיים: כשכמה state commands יכולים טכנית כולם לקרוא ל-`Swerve.get().drive(...)`, בדיקת הערוץ היא
-מה שמבטיח שרק ה-command של המצב *הנוכחי* מגיע בפועל למנועים.
-
-## מכונות מצבים מרובות יכולות להתקיים יחד
-
-אין הגבלה על כמה `StateMachineBase` יש לרובוט, והן לא צריכות לדעת אחת על השנייה כדי לעבוד נכון -
-כל אחת היא `SubsystemBase` עצמאית משלה, רשומה ומופעלת על ידי מתזמן הפקודות בעצמה. מכונת מצבים של
-הינע, מכונת מצבים של קולט, ומכונת מצבים של רצף ירי יכולות כולן לרוץ זו לצד זו, כל אחת עם הגרף שלה,
-בלי שאף אחת מהן מודעת לקיום האחרות:
-
-```mermaid
-stateDiagram-v2
-    state "Robot" as robot {
-        state "SwerveSubsystem" as swerve {
-            [*] --> DRIVER
-            DRIVER --> LOOK_HUB
-            LOOK_HUB --> DRIVER
-        }
-        --
-        state "ShootSubsystem" as shoot {
-            [*] --> IDLE
-            IDLE --> PREPARE
-            PREPARE --> SHOOTING : swerve reaches LOOK_HUB and is on-target
-            SHOOTING --> IDLE
-        }
-    }
-```
-
-אבל לפעמים הן *כן* רוצות לתקשר - וכיוון שמכונת מצבים היא בסך הכול תת-מערכת עם API ציבורי
-(`changeState`, `getCurrentState`, כל שיטה מותאמת אישית שמוסיפים), פקודת מעבר של מכונת מצבים אחת
-יכולה להפעיל מכונה אחרת בדיוק כמו שהיא הייתה קוראת לכל תת-מערכת אחרת:
-
-```java
-public class ShootSubsystem extends StateMachineBase<ShootSubsystem.ShootState> {
-    public enum ShootState { IDLE, PREPARE, SHOOTING }
-
-    private final SwerveSubsystem swerve;
-    private final Shooter shooter;
-
-    public ShootSubsystem(SwerveSubsystem swerve, Shooter shooter) {
-        super(ShootState.class);
-        currentState = ShootState.IDLE;
-        this.swerve = swerve;
-        this.shooter = shooter;
+        addStateCommand(State.IDLE, Commands.runOnce(() -> setPercent(0)));
+        addStateCommand(State.FEEDING, Commands.runOnce(() -> setPercent(1)));
+        addStateEnd(State.FEEDING, () -> !hasPiece(), State.IDLE);
     }
 
     @Override
-    protected void define() {
-        addEdge(ShootState.IDLE, ShootState.PREPARE,
-            swerve.changeStateCommand(SwerveSubsystem.SwerveState.LOOK_HUB));
-
-        // מחכה שהמכונה האחרת בפועל תגיע ליעד שלה לפני שיורים:
-        addStateEnd(ShootState.PREPARE,
-            () -> swerve.getCurrentState() == SwerveSubsystem.SwerveState.LOOK_HUB && swerve.atGoal(),
-            ShootState.SHOOTING);
-
-        addStateCommand(ShootState.SHOOTING, shooter.runCmd());
-        addOmniEdge(ShootState.IDLE, shooter::stopCmd);
+    public void periodic() {
+        // read your sensors first
+        super.periodic();
     }
 }
 ```
 
-`ShootSubsystem` אף פעם לא נוגע ב-`Swerve` או ב-`SwerveController` ישירות - היא קוראת רק לשיטות
-הציבוריות של `SwerveSubsystem` עצמה, בדיוק כמו שכל קוד אחר היה עושה. זה אותו עיקרון כמו כל תלות
-אחרת בין תת-מערכות: מעבירים את האחות (כאן, דרך הבנאי) וקוראים ל-API הציבורי שלה.
+!!! note "`define()` רצה בתוך הבנאי של מחלקת הבסיס"
+    השדות של המחלקה שלכם עוד לא מאותחלים כש־`define()` רצה. אל תקראו אותם שם ישירות (בתוך lambda שרצה
+    אחר כך זה בסדר), וצרו לפני המכונה כל מה ש־`define()` צריכה.
 
-!!! note "סדר הבנייה משנה"
-    `define()` רץ *בזמן* `super(StateEnum.class)`, כלומר לפני ששאר גוף הבנאי שלכם רץ. אם `define()`
-    מגיע לתת-מערכת אחות - דרך פרמטר בנאי כמו למעלה, או getter סטטי כמו `RobotContainer.getSwerve()`
-    - האחות הזאת חייבת כבר להתקיים ברגע שמכונת המצבים הזאת נבנית. בפועל זה אומר: לבנות מכונות
-    מצבים שתלויות בתת-מערכות אחרות *אחרי* אותן תת-מערכות, ב-`RobotContainer`.
+## כל הפונקציות
+
+### יצירה
+
+| פונקציה | מה היא עושה |
+|---|---|
+| `StateMachineBase(states, startingState, logPrefix)` | יוצרת את הגרף עם כל ערכי ה־enum כמצבים, ואז קוראת ל־`define()`. מצב ההתחלה הוא רק תווית: שום דבר לא רץ עבורו עד שנכנסים אליו. |
+| `define()` | דורסים כדי לבנות את הגרף. כברירת מחדל לא עושה כלום. |
+| `defineStates(machine)` | המתודה היחידה של `StateSubsystem`: הוספת הפקודות, התנאים וסופי המצב של תת־המערכת. |
+| `printGraph()` | מדפיסה כל מצב והקשתות שלו. רצה לבד אחרי `define()` אם היא הוסיפה קשתות. |
+
+### קשתות
+
+| פונקציה | מה היא עושה |
+|---|---|
+| `addEdge(start, end)` | מתירה מעבר אחד. קשת ממצב לעצמו מתעלמים ממנה. |
+| `addEdge(List starts, end)` | מכל אחד מהמצבים אל מצב אחד. |
+| `addEdge(start, List ends)` | ממצב אחד אל כל אחד מהמצבים. |
+| `addEdge(List starts, List ends)` | מכל התחלה לכל סוף. |
+| `addOmniEdge(end)` | מכל מצב אחר אל `end`. |
+
+### לוגיקה של מצב
+
+| פונקציה | מה היא עושה |
+|---|---|
+| `addStateCommand(state, command)` | מתחילה כשמתחיל מעבר אל המצב, ומבוטלת כשמתחיל מעבר למצב אחר. רצה פעם אחת ולא חוזרת אם הסתיימה. קריאה נוספת מוסיפה פקודה במקביל. |
+| `addAtState(state, condition)` | מגיעים למצב רק כשהתנאי מתקיים. קריאה נוספת מוסיפה תנאי, וכולם צריכים להתקיים. |
+| `addStateAction(state, command)` | פקודה שיש לה סוף (לשאוב 3 פעמים). מגיעים למצב כשהיא מסתיימת. |
+| `addStateEnd(state, BooleanSupplier, next)` | יציאה אל `next` כשהתנאי מתקיים. |
+| `addStateEnd(state, Time, next)` | יציאה אל `next` אחרי הזמן הזה במצב, נספר מהרגע שהגענו אליו. |
+| `addStateEnd(state, StateEndCommand, next)` | יציאה אל `next` כשרצף המתנות מסתיים. |
+
+סופי מצב נבדקים רק אחרי שהגענו למצב, ועובדים רק אם יש קשת `state -> next`. אם שני סופים של אותו מצב
+מתקיימים באותה לולאה, לא מוגדר מי מהם ינצח.
+
+### הפעלת המכונה
+
+| פונקציה | מה היא עושה |
+|---|---|
+| `changeState(state)` | הולכת בקשת מהמצב הנוכחי. מתעלמים ממנה בזמן מעבר. |
+| `changeStateForce(state)` | עובדת גם בזמן מעבר: הולכת בקשת ממצב **היעד**. |
+| `runStatesPath(state)` | עוברת במסלול הקצר ביותר, מצב אחרי מצב. מתעלמים ממנה בזמן מעבר. אל תעבירו את המצב הנוכחי, זה זורק חריגה. |
+| `forceState(state)` | קופצת לשם בלי להתחשב בגרף, **ומריצה את פקודת המצב**. בלי בדיקת הגעה. |
+| `assumeState(state)` | רק קובעת איפה הרובוט. מבטלת את הפקודה והסופים שרצים, ולא מריצה כלום. |
+| `changeStateCommand(state)` | `changeState` כפקודה מיידית, לשימוש ב־triggers. |
+| `changeStateForceCommand(state)` | `changeStateForce` כפקודה מיידית. |
+| `forceStateCommand(state)` | `forceState` כפקודה מיידית. |
+
+הפקודות המיידיות מסתיימות מיד. כדי לחכות למצב, מוסיפים
+`Commands.waitUntil(() -> machine.isInStates(SHOOT))`.
+
+### קריאת המצב
+
+| פונקציה | מה מוחזר |
+|---|---|
+| `getCurrentState()` | המצב שהרובוט נמצא בו. בזמן מעבר, המצב שממנו יצא. |
+| `getTargetState()` | לאן הוא הולך, או `null`. |
+| `isTransitioning()` | האם עוד לא הגענו ליעד. |
+| `isInStates(states...)` | האם המצב הנוכחי הוא אחד מאלה. |
+| `canTransitionTo(state)` | האם יש קשת מהמצב הנוכחי. |
+| `canTransitionTo(start, end)` | האם יש קשת בין שני המצבים. |
+| `isRunningPath()` | האם יש במסלול צעדים שמחכים. |
+| `getPathTarget()` | המצב האחרון במסלול, או `null`. |
+| `getCurrentPath()` | הצעדים שעוד מחכים, או `null`. |
+| `periodic()` | בודקת סופים והגעה, וכותבת לוג. רצה לבד; אם דורסים אותה, קוראים ל־`super.periodic()`. |
+
+מפתחות הלוג הם `<logPrefix>/<name>/State Machine/...`: `Is Transitioning`, `Current State`,
+`Target State` ו־`Path States`.
+
+## שיטות עבודה מומלצות
+
+**תכננו את הגרף לבטיחות.** קשת היא הבטחה שמעבר ישיר ממצב אחד לשני לא ישבור את הרובוט. אם הוא יכול
+לשבור, אל תוסיפו את הקשת: הוסיפו מצב באמצע.
+
+**אמרו מה כל תת־מערכת עושה בכל מצב.** פקודת מצב מבוטלת כשיוצאים, אבל מנוע שקיבל הוראה לרוץ ממשיך לרוץ.
+מצב שצריך אותו עצור חייב להגיד את זה. `switch` על ה־enum בלי `default` גורם לקומפיילר לבדוק שטיפלתם בכל
+המצבים:
+
+```java
+private Command commandFor(RobotStates state) {
+    return switch (state) {
+        case UNKNOWN -> Commands.none();
+        case IDLE, INTAKE -> stopCmd();
+        case PREPARE, SHOOT -> spinUpCmd();
+    };
+}
+
+for (RobotStates state : RobotStates.values())
+    machine.addStateCommand(state, commandFor(state));
+```
+
+**צרו פקודה חדשה בכל קריאה.** כתבו את `stopCmd()` כמתודה שמחזירה פקודה חדשה. אובייקט פקודה שהורכב עם
+פקודה אחרת לא יכול להיות מתוזמן לבד במקום אחר.
+
+**פקודות של אותו מצב לא יכולות לחלוק requirements.** הן רצות בקבוצה מקבילה אחת, ו־WPILib מסרבת לבנות
+אותה אם שתיים מהן דורשות את אותה תת־מערכת.
+
+**ודאו שאפשר להפעיל פקודות מצב מחדש.** שני מצבים עם אותה התנהגות עדיין מבטלים ומתחילים אותה שוב. אפסו
+מונים וטיימרים כשהפקודה מתחילה.
+
+**השוו מדידות ליעד של המצב עצמו.** מיד אחרי מעבר, ה־"at goal" של בקר עדיין יכול להתייחס ליעד הקודם.
+
+```java
+machine.addAtState(CLOSED, () -> Math.abs(getPosition() - kClosed) < kTolerance);
+```
+
+**בסופי מצב רק מחכים.** סוף מצב מחליט *מתי לצאת*. הזזת חומרה שייכת לפקודת המצב.
+
+**אל תשתמשו בתנאי שיכול להישאר שקרי.** מנגנון תקוע משאיר את המכונה במעבר, ובינתיים מתעלמים מ־
+`changeState`. לכפתורים שחייבים תמיד לעבוד השתמשו ב־`changeStateForce`, ותנו למצבים כאלה קשת החוצה.
+
+**התחילו מ־`UNKNOWN`.** בתחילת כל מוד קראו ל־`assumeState(UNKNOWN)`, ואז `changeStateForce` למצב האמיתי
+הראשון.
+
+**אל תחליפו מצבים כשהרובוט disabled.** WPILib לא מתזמנת פקודות רגילות במצב disabled, אז המצב ישתנה בלי
+שהפקודה שלו תרוץ.
+
+**רכזו את לוגיקת הכפתורים במקום אחד.** שימו מתודות כמו `shoot()` או `stopShooting()` ליד הקשתות, ותנו
+ל־triggers לקרוא להן.
+
+## פתרון תקלות
+
+| בעיה | הסיבה הרגילה |
+|---|---|
+| `changeState` לא עושה כלום | אין קשת מהמצב הנוכחי, או שהמכונה עדיין במעבר |
+| תקוע במעבר, אזהרה אחרי 5 שניות | תנאי הגעה שאף פעם לא מתקיים |
+| סוף מצב לא מופעל | אין קשת למצב הבא, או שעוד לא הגענו למצב |
+| מצב ההתחלה לא עושה כלום | הפקודה שלו רצה רק אחרי שנכנסים אליו |
+| `IllegalArgumentException` על requirements | שתי פקודות של אותו מצב דורשות את אותה תת־מערכת |
+| מנוע ממשיך לרוץ במצב הבא | פקודת המצב הזה לא עוצרת אותו |
+
+## מעבר מפקודות על קשתות
+
+| לפני | עכשיו |
+|---|---|
+| `addEdge(A, B, command)` | `addEdge(A, B)` ו־`addStateCommand(B, command)` |
+| `addOmniEdge(B, () -> command)` | `addOmniEdge(B)` ו־`addStateCommand(B, command)` |
+| פקודת קשת שמסתיימת ב־`waitUntil(...)` | `addAtState(B, ...)` |
+| פקודת קשת שחייבת להסתיים | `addStateAction(B, command)` |
+| `getCurrentEdgeCommand()` | הוסרה. השתמשו ב־`isTransitioning()` ו־`getTargetState()`. |

@@ -272,7 +272,7 @@ you can combine a rotation PID output with driver-controlled translation, or vic
 When multiple commands might want to drive the swerve (driver control, auto-aim, a scoring sequence),
 `setControl`/`setChannel` acts as a simple ownership gate instead of relying on WPILib's requirement
 system alone. Call these from the commands that want to drive — `setChannel` once when a command
-starts (e.g. in `initialize()`, or the omni-edge into a state), `setControl` every loop while it runs:
+starts (e.g. in `initialize()`, or at the start of a state command), `setControl` every loop while it runs:
 
 ```java
 // Whichever command should currently be allowed to drive claims the channel:

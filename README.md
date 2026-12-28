@@ -42,7 +42,7 @@ Pose estimation and vision fusion.
 
 ### `statemachine/`
 A lightweight state machine base for organizing robot/subsystem behavior.
-- `RobotStateBase.java` – base for defining a robot's discrete states.
+- `StateSubsystem.java` – interface for a subsystem that adds its own logic to a shared state machine.
 - `StateMachineBase.java` – base for creating a statemachine subsystem.
 
 ### `subsystem/`
@@ -184,7 +184,7 @@ Typical setup pattern:
 2. Instantiate the module's real/sim `IO` implementation based on `Robot.isReal()`, and pass it into the module's main class (e.g. `new Swerve(isReal ? new SwerveModuleIOReal(...) : new SwerveModuleIOSim(...), ...)`).
 3. Register the module as a subsystem (implementing `ISubsystem` where applicable) and call its `periodic()` from your subsystem's periodic loop.
 4. Wire up commands from `commands/` and controller input from `loggedcontroller/` in `RobotContainer`.
-5. If using a state machine, extend `RobotStateBase` with your robot's states and drive it through `StateMachineBase`.
+5. If using a state machine, list your robot's states in an enum and build a `StateMachineBase` from it; subsystems that share one machine implement `StateSubsystem`. See [the state machine guide](docs/_src/guides/state-machine.md).
 
 ### 6. Removing the submodule
 

@@ -1138,7 +1138,7 @@ the motor constants it references:</p>
 <a id="__codelineno-1-21" name="__codelineno-1-21" href="#__codelineno-1-21"></a><span class="w">        </span><span class="p">.</span><span class="na">withGyro</span><span class="p">(</span><span class="k">new</span><span class="w"> </span><span class="n">SwerveConstants</span><span class="p">.</span><span class="na">Gyro</span><span class="p">(</span><span class="mi">5</span><span class="p">,</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span><span class="w"> </span><span class="n">SwerveConstants</span><span class="p">.</span><span class="na">Gyro</span><span class="p">.</span><span class="na">GyroType</span><span class="p">.</span><span class="na">Pigeon2</span><span class="p">))</span>
 <a id="__codelineno-1-22" name="__codelineno-1-22" href="#__codelineno-1-22"></a><span class="w">        </span><span class="p">.</span><span class="na">withSpecial</span><span class="p">(</span><span class="k">new</span><span class="w"> </span><span class="n">SwerveConstants</span><span class="p">.</span><span class="na">Special</span><span class="p">()</span>
 <a id="__codelineno-1-23" name="__codelineno-1-23" href="#__codelineno-1-23"></a><span class="w">            </span><span class="p">.</span><span class="na">withRobotConfig</span><span class="p">(</span><span class="n">RobotConfig</span><span class="p">.</span><span class="na">fromGUISettings</span><span class="p">())</span>
-<a id="__codelineno-1-24" name="__codelineno-1-24" href="#__codelineno-1-24"></a><span class="w">            </span><span class="p">.</span><span class="na">withRobotStartPose</span><span class="p">(</span><span class="k">new</span><span class="w"> </span><span class="n">Pose2d</span><span class="p">(</span><span class="mi">3</span><span class="p">,</span><span class="w"> </span><span class="mi">3</span><span class="p">,</span><span class="w"> </span><span class="n">Rotation2d</span><span class="p">.</span><span class="na">kZero</span><span class="p">)));</span>
+<a id="__codelineno-1-24" name="__codelineno-1-24" href="#__codelineno-1-24"></a><span class="w">            </span><span class="p">.</span><span class="na">withRobotStartPose</span><span class="p">(</span><span class="k">new</span><span class="w"> </span><span class="n">Pose2d</span><span class="p">(</span><span class="mi">3</span><span class="p">,</span><span class="w"> </span><span class="mi">3</span><span class="p">,</span><span class="w"> </span><span class="n">Rotation2d</span><span class="p">.</span><span class="na">ZERO</span><span class="p">)));</span>
 <a id="__codelineno-1-25" name="__codelineno-1-25" href="#__codelineno-1-25"></a><span class="p">}</span>
 </code></pre></div>
 <p>A few fields deserve a closer look:</p>
@@ -1150,8 +1150,7 @@ the motor constants it references:</p>
 <li><strong><code>maxSkidAcceleration</code> / <code>maxForwardAcceleration</code> / <code>rotationAccelerationLimit</code></strong> default to
   infinite (no limiting). Set them once you've characterized your robot, or leave them off if you
   don't need acceleration limiting.</li>
-<li><strong><code>SwerveModuleConstants</code></strong> takes <code>(moduleNumber, driveMotorID, steerMotorID, driveInverted,
-  steerInverted, canCoderID, canCoderInverted, canCoderOffset)</code>. The IDs and inversions here are what
+<li><strong><code>SwerveModuleConstants</code></strong> takes <code>(moduleNumber, driveMotorID, steerMotorID, driveInverted, steerInverted, canCoderID, canCoderInverted, canCoderOffset)</code>. The IDs and inversions here are what
   each module's motors actually use (they override the placeholders in the shared motor constants),
   and the offset is the CANcoder's magnet offset in rotations, calibrated so the module reads zero
   when the wheel points forward. The module order (indices 0–3) must match the corner order
@@ -1177,11 +1176,12 @@ the motor constants it references:</p>
 <a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="p">}</span>
 </code></pre></div>
 <p>The constructor inspects <code>Robot.isReal()</code> and builds either real <code>SwerveModuleIOReal</code> modules with a
-<code>GyroIONavX</code>/<code>GyroIOPigeon2</code>, or a MapleSim <code>SwerveDriveSimulation</code> with simulated modules and gyro —
-your code never needs to branch on real-vs-sim itself.</p>
+<code>GyroIONavX</code>/<code>GyroIOPigeon2</code>, or simulated modules (WPILib <code>DCMotorSim</code>s for drive and steer) and a
+simulated gyro integrated from the modules' motion — your code never needs to branch on real-vs-sim
+itself. The simulation has no field collisions or wheel slip (maple-sim has no 2027 build yet).</p>
 <h2 id="driving">Driving<a class="headerlink" href="#driving" title="Permanent link">&para;</a></h2>
 <p>Every loop, feed the wanted motion into <code>drive()</code> as a <code>SwerveSpeeds</code> — the library's own
-<code>ChassisSpeeds</code> subclass that additionally carries a <code>fieldRelative</code> flag. This goes in the drivetrain
+<code>ChassisVelocities</code> subclass that additionally carries a <code>fieldRelative</code> flag. This goes in the drivetrain
 subsystem's <code>periodic()</code> (this is the simplest form; the state-machine version in
 <a href="../getting-started.html">Getting Started</a> calls <code>SwerveController.get().setControl(...)</code> from a state
 command instead):</p>
@@ -1205,7 +1205,7 @@ command instead):</p>
 <p><code>drive()</code> does not apply your requested speeds directly — it treats them as a <em>target</em> that internal
 state accelerates towards, clamped by the acceleration and speed limits from <code>SwerveConstants</code>. This
 is what makes the drivetrain feel smooth even with a twitchy joystick input. On a real robot, the
-final chassis speeds are also discretized (<code>ChassisSpeeds.discretize</code>) to correct for the 20&nbsp;ms
+final chassis speeds are also discretized (<code>ChassisVelocities.discretize</code>) to correct for the 20&nbsp;ms
 command loop.</p>
 <p>Other useful entry points, callable from any command or subsystem method:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="n">Swerve</span><span class="p">.</span><span class="na">get</span><span class="p">().</span><span class="na">stop</span><span class="p">();</span><span class="w">              </span><span class="c1">// empty drive request</span>
@@ -1238,7 +1238,7 @@ every loop:</p>
 <a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>
 <a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="c1">// Face a field-relative target pose (e.g. the speaker), with an offset if the</span>
 <a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="c1">// mechanism that needs to aim isn't the robot's front:</span>
-<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="kt">double</span><span class="w"> </span><span class="n">omegaAtTarget</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">SwerveController</span><span class="p">.</span><span class="na">get</span><span class="p">().</span><span class="na">lookAt</span><span class="p">(</span><span class="n">targetPose</span><span class="p">,</span><span class="w"> </span><span class="n">Rotation2d</span><span class="p">.</span><span class="na">kZero</span><span class="p">);</span>
+<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="kt">double</span><span class="w"> </span><span class="n">omegaAtTarget</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">SwerveController</span><span class="p">.</span><span class="na">get</span><span class="p">().</span><span class="na">lookAt</span><span class="p">(</span><span class="n">targetPose</span><span class="p">,</span><span class="w"> </span><span class="n">Rotation2d</span><span class="p">.</span><span class="na">ZERO</span><span class="p">);</span>
 <a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a>
 <a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a><span class="c1">// Drive straight towards a point:</span>
 <a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a><span class="n">Translation2d</span><span class="w"> </span><span class="n">velocityToTarget</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">SwerveController</span><span class="p">.</span><span class="na">get</span><span class="p">().</span><span class="na">pidTo</span><span class="p">(</span><span class="n">targetTranslation</span><span class="p">);</span>
@@ -1252,7 +1252,7 @@ you can combine a rotation PID output with driver-controlled translation, or vic
 <p>When multiple commands might want to drive the swerve (driver control, auto-aim, a scoring sequence),
 <code>setControl</code>/<code>setChannel</code> acts as a simple ownership gate instead of relying on WPILib's requirement
 system alone. Call these from the commands that want to drive — <code>setChannel</code> once when a command
-starts (e.g. in <code>initialize()</code>, or the omni-edge into a state), <code>setControl</code> every loop while it runs:</p>
+starts (e.g. in <code>initialize()</code>, or at the start of a state command), <code>setControl</code> every loop while it runs:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="c1">// Whichever command should currently be allowed to drive claims the channel:</span>
 <a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="n">SwerveController</span><span class="p">.</span><span class="na">get</span><span class="p">().</span><span class="na">setChannel</span><span class="p">(</span><span class="s">"AutoAim"</span><span class="p">);</span>
 <a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>

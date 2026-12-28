@@ -59,7 +59,7 @@ class StateMachineBaseTest {
         }
     }
 
-    /** A switch a test flips to let an edge or a state end finish. */
+    /** A switch a test flips to let a state be reached or a state end finish. */
     static class Gate {
         boolean open = false;
 
@@ -92,7 +92,6 @@ class StateMachineBaseTest {
         assertEquals(S.C, machine.getCurrentState());
         assertFalse(machine.isTransitioning());
         assertNull(machine.getTargetState());
-        assertNull(machine.getCurrentEdgeCommand());
         assertFalse(machine.isRunningPath());
         assertNull(machine.getPathTarget());
     }
@@ -100,40 +99,56 @@ class StateMachineBaseTest {
     @Nested
     class Transitions {
         private final Gate gate = new Gate();
+        private int bRuns = 0;
+        private Command bCommand;
         private TestMachine machine;
 
         @BeforeEach
         void build() {
+            bCommand = Commands.run(() -> bRuns++);
             machine = TestMachine.build(S.A, m -> {
-                m.addEdge(S.A, S.B, gate.command());
+                m.addEdge(S.A, S.B);
                 m.addEdge(S.A, S.C);
                 m.addEdge(S.B, S.C);
+                m.addStateCommand(S.B, bCommand);
+                m.addAtState(S.B, () -> gate.open);
             });
         }
 
         @Test
-        void changeStateRunsTheEdgeThenArrives() {
+        void changeStateRunsTheStateCommandUntilTheStateIsReached() {
             machine.changeState(S.B);
 
             assertTrue(machine.isTransitioning());
-            assertEquals(S.A, machine.getCurrentState(), "still in A while the edge runs");
+            assertEquals(S.A, machine.getCurrentState(), "still in A until B is reached");
             assertEquals(S.B, machine.getTargetState());
-            Command edge = machine.getCurrentEdgeCommand();
-            assertTrue(edge.isScheduled(), "the edge command is running");
+            assertTrue(bCommand.isScheduled(), "B's command starts with the transition");
 
             SimSupport.runScheduler(3);
-            assertEquals(S.A, machine.getCurrentState(), "the edge hasn't finished");
+            assertEquals(S.A, machine.getCurrentState(), "not at B yet");
 
             gate.open = true;
             SimSupport.runScheduler();
             assertEquals(S.B, machine.getCurrentState());
             assertFalse(machine.isTransitioning());
             assertNull(machine.getTargetState());
-            assertNull(machine.getCurrentEdgeCommand());
+            assertTrue(bCommand.isScheduled(), "and keeps running in B");
         }
 
         @Test
-        void instantEdgeArrivesOnTheNextLoop() {
+        void theConditionIsNotTrustedOnTheFirstLoop() {
+            gate.open = true;
+            machine.changeState(S.B);
+
+            SimSupport.runScheduler();
+            assertTrue(machine.isTransitioning());
+
+            SimSupport.runScheduler();
+            assertEquals(S.B, machine.getCurrentState());
+        }
+
+        @Test
+        void aStateWithoutAConditionIsReachedOnTheNextLoop() {
             machine.changeState(S.C);
             SimSupport.runScheduler();
 
@@ -163,11 +178,10 @@ class StateMachineBaseTest {
         @Test
         void changeStateForceRedirectsFromTheTargetState() {
             machine.changeState(S.B);
-            Command firstEdge = machine.getCurrentEdgeCommand();
 
             machine.changeStateForce(S.C); // uses the B -> C edge, since the robot is heading to B
 
-            assertFalse(firstEdge.isScheduled(), "the A -> B edge is cancelled");
+            assertFalse(bCommand.isScheduled(), "B's command is cancelled");
             assertEquals(S.C, machine.getTargetState());
             settle(machine);
             assertEquals(S.C, machine.getCurrentState());
@@ -179,29 +193,28 @@ class StateMachineBaseTest {
             machine.changeStateForce(S.D);
 
             assertEquals(S.B, machine.getTargetState());
-            assertTrue(machine.getCurrentEdgeCommand().isScheduled());
+            assertTrue(bCommand.isScheduled());
         }
 
         @Test
         void forceStateJumpsImmediately() {
             machine.changeState(S.B);
-            Command edge = machine.getCurrentEdgeCommand();
 
             machine.forceState(S.E); // no edge to E needed
 
             assertEquals(S.E, machine.getCurrentState());
             assertFalse(machine.isTransitioning());
-            assertFalse(edge.isScheduled(), "the running edge is cancelled");
+            assertFalse(bCommand.isScheduled(), "B's command is cancelled");
         }
 
-        /** Records what happens today; see the note in the summary. */
         @Test
-        void edgeCancelledFromOutsideStillArrives() {
-            machine.changeState(S.B);
-            machine.getCurrentEdgeCommand().cancel();
-            SimSupport.runScheduler();
+        void assumeStateRunsNothing() {
+            machine.assumeState(S.B);
+            SimSupport.runScheduler(3);
 
-            assertEquals(S.B, machine.getCurrentState(), "an interrupted edge counts as finished");
+            assertEquals(S.B, machine.getCurrentState());
+            assertFalse(machine.isTransitioning());
+            assertEquals(0, bRuns);
         }
 
         @Test
@@ -214,15 +227,64 @@ class StateMachineBaseTest {
     }
 
     @Nested
+    class Sharing {
+        private final Gate first = new Gate();
+        private final Gate second = new Gate();
+        private int firstRuns = 0;
+        private int secondRuns = 0;
+
+        private TestMachine machine() {
+            return TestMachine.build(S.A, m -> {
+                m.addEdge(S.A, S.B);
+                m.addStateCommand(S.B, Commands.run(() -> firstRuns++));
+                m.addStateCommand(S.B, Commands.run(() -> secondRuns++));
+                m.addAtState(S.B, () -> first.open);
+                m.addAtState(S.B, () -> second.open);
+            });
+        }
+
+        @Test
+        void allCommandsRunAndAllConditionsAreNeeded() {
+            TestMachine machine = machine();
+            machine.changeState(S.B);
+            first.open = true;
+            SimSupport.runScheduler(3);
+
+            assertTrue(firstRuns > 0 && secondRuns > 0);
+            assertTrue(machine.isTransitioning(), "one condition is still false");
+
+            second.open = true;
+            SimSupport.runScheduler();
+            assertEquals(S.B, machine.getCurrentState());
+        }
+
+        @Test
+        void anActionStateIsReachedWhenItsCommandFinishes() {
+            TestMachine machine = TestMachine.build(S.A, m -> {
+                m.addEdge(S.A, S.B);
+                m.addStateAction(S.B, first.command());
+            });
+            machine.changeState(S.B);
+            SimSupport.runScheduler(3);
+            assertTrue(machine.isTransitioning());
+
+            first.open = true;
+            SimSupport.runScheduler(3);
+            assertEquals(S.B, machine.getCurrentState());
+        }
+    }
+
+    @Nested
     class StateEnds {
         private final Gate endGate = new Gate();
 
         @Test
         void conditionEndMovesToTheNextState() {
-            Gate edgeGate = new Gate();
+            Gate arrival = new Gate();
             TestMachine machine = TestMachine.build(S.A, m -> {
                 m.addEdge(S.A, S.B);
-                m.addEdge(S.B, S.C, edgeGate.command());
+                m.addEdge(S.B, S.C);
+                m.addAtState(S.C, () -> arrival.open);
                 m.addStateEnd(S.B, () -> endGate.open, S.C);
             });
             machine.changeState(S.B);
@@ -234,12 +296,12 @@ class StateMachineBaseTest {
 
             endGate.open = true;
             SimSupport.runScheduler();
-            assertTrue(machine.isTransitioning(), "the end started the B -> C edge");
+            assertTrue(machine.isTransitioning(), "the end started the B -> C transition");
             assertEquals(S.C, machine.getTargetState());
-            assertEquals(S.B, machine.getCurrentState(), "and waits for it");
+            assertEquals(S.B, machine.getCurrentState(), "and waits to arrive");
 
-            edgeGate.open = true;
-            SimSupport.runScheduler();
+            arrival.open = true;
+            SimSupport.runScheduler(2);
             assertEquals(S.C, machine.getCurrentState());
         }
 
@@ -431,8 +493,9 @@ class StateMachineBaseTest {
                 m.addEdge(S.A, S.B);
                 m.addEdge(S.B, S.C);
                 m.addEdge(S.C, S.D);
-                m.addEdge(S.A, S.E, firstHop.command());
+                m.addEdge(S.A, S.E);
                 m.addEdge(S.E, S.D);
+                m.addAtState(S.E, () -> firstHop.open);
             });
         }
 
@@ -446,7 +509,7 @@ class StateMachineBaseTest {
             assertEquals(List.of(S.D), machine.getCurrentPath(), "the hops still to go");
 
             firstHop.open = true;
-            SimSupport.runScheduler();
+            SimSupport.runScheduler(2); // one loop before the condition is trusted
             assertEquals(S.E, machine.getCurrentState());
             assertEquals(S.D, machine.getTargetState(), "the next hop starts right away");
             assertFalse(machine.isRunningPath(), "the last hop is running, nothing is left in the path");
@@ -526,32 +589,11 @@ class StateMachineBaseTest {
         }
 
         @Test
-        void listEdgesWithASupplierGetTheirOwnCommands() {
-            TestMachine machine = TestMachine.build(S.A, m -> m.addEdge(S.A, List.of(S.B, S.C), () -> Commands.waitSeconds(0)));
-
-            assertTrue(machine.canTransitionTo(S.A, S.B));
-            assertTrue(machine.canTransitionTo(S.A, S.C));
-        }
-
-        @Test
         void omniEdgeComesFromEveryOtherState() {
-            TestMachine machine = TestMachine.build(S.A, m -> m.addOmniEdge(S.E, Commands::none));
+            TestMachine machine = TestMachine.build(S.A, m -> m.addOmniEdge(S.E));
 
             for (S state : S.values())
                 assertEquals(state != S.E, machine.canTransitionTo(state, S.E), state + " -> E");
-        }
-
-        /** A pitfall to know about: the graph can't hold the same edge object twice. */
-        @Test
-        void reusingOneCommandForTwoEdgesKeepsOnlyTheFirst() {
-            Command shared = Commands.none();
-            TestMachine machine = TestMachine.build(S.A, m -> {
-                m.addEdge(S.A, S.B, shared);
-                m.addEdge(S.C, S.D, shared);
-            });
-
-            assertTrue(machine.canTransitionTo(S.A, S.B));
-            assertFalse(machine.canTransitionTo(S.C, S.D), "the second edge is silently dropped");
         }
     }
 
@@ -562,8 +604,9 @@ class StateMachineBaseTest {
         @BeforeEach
         void build() {
             machine = TestMachine.build(S.A, m -> {
-                m.addEdge(S.A, S.B, Commands.waitUntil(() -> false));
+                m.addEdge(S.A, S.B);
                 m.addEdge(S.B, S.C);
+                m.addAtState(S.B, () -> false);
             });
         }
 
@@ -581,7 +624,7 @@ class StateMachineBaseTest {
             CommandScheduler.getInstance().schedule(machine.changeStateForceCommand(S.C));
             SimSupport.runScheduler();
 
-            // redirected onto the instant B -> C edge, which finishes right away
+            // redirected onto the B -> C edge; C has no condition, so it is reached right away
             assertEquals(S.C, machine.getCurrentState());
         }
 

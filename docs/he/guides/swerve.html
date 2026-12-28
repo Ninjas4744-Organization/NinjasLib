@@ -1133,7 +1133,7 @@
 <a id="__codelineno-1-21" name="__codelineno-1-21" href="#__codelineno-1-21"></a><span class="w">        </span><span class="p">.</span><span class="na">withGyro</span><span class="p">(</span><span class="k">new</span><span class="w"> </span><span class="n">SwerveConstants</span><span class="p">.</span><span class="na">Gyro</span><span class="p">(</span><span class="mi">5</span><span class="p">,</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span><span class="w"> </span><span class="n">SwerveConstants</span><span class="p">.</span><span class="na">Gyro</span><span class="p">.</span><span class="na">GyroType</span><span class="p">.</span><span class="na">Pigeon2</span><span class="p">))</span>
 <a id="__codelineno-1-22" name="__codelineno-1-22" href="#__codelineno-1-22"></a><span class="w">        </span><span class="p">.</span><span class="na">withSpecial</span><span class="p">(</span><span class="k">new</span><span class="w"> </span><span class="n">SwerveConstants</span><span class="p">.</span><span class="na">Special</span><span class="p">()</span>
 <a id="__codelineno-1-23" name="__codelineno-1-23" href="#__codelineno-1-23"></a><span class="w">            </span><span class="p">.</span><span class="na">withRobotConfig</span><span class="p">(</span><span class="n">RobotConfig</span><span class="p">.</span><span class="na">fromGUISettings</span><span class="p">())</span>
-<a id="__codelineno-1-24" name="__codelineno-1-24" href="#__codelineno-1-24"></a><span class="w">            </span><span class="p">.</span><span class="na">withRobotStartPose</span><span class="p">(</span><span class="k">new</span><span class="w"> </span><span class="n">Pose2d</span><span class="p">(</span><span class="mi">3</span><span class="p">,</span><span class="w"> </span><span class="mi">3</span><span class="p">,</span><span class="w"> </span><span class="n">Rotation2d</span><span class="p">.</span><span class="na">kZero</span><span class="p">)));</span>
+<a id="__codelineno-1-24" name="__codelineno-1-24" href="#__codelineno-1-24"></a><span class="w">            </span><span class="p">.</span><span class="na">withRobotStartPose</span><span class="p">(</span><span class="k">new</span><span class="w"> </span><span class="n">Pose2d</span><span class="p">(</span><span class="mi">3</span><span class="p">,</span><span class="w"> </span><span class="mi">3</span><span class="p">,</span><span class="w"> </span><span class="n">Rotation2d</span><span class="p">.</span><span class="na">ZERO</span><span class="p">)));</span>
 <a id="__codelineno-1-25" name="__codelineno-1-25" href="#__codelineno-1-25"></a><span class="p">}</span>
 </code></pre></div>
 <p>כמה שדות ששווה להתעכב עליהם:</p>
@@ -1145,8 +1145,7 @@
 <li><strong><code>maxSkidAcceleration</code> / <code>maxForwardAcceleration</code> / <code>rotationAccelerationLimit</code></strong> ברירת המחדל שלהם
   היא אינסוף (בלי הגבלה). מגדירים אותם אחרי שאיפיינתם את הרובוט, או משאירים כברירת מחדל אם לא צריך
   הגבלת תאוצה.</li>
-<li><strong><code>SwerveModuleConstants</code></strong> מקבל <code>(moduleNumber, driveMotorID, steerMotorID, driveInverted,
-  steerInverted, canCoderID, canCoderInverted, canCoderOffset)</code>. המזהים וההיפוכים כאן הם אלה שבהם
+<li><strong><code>SwerveModuleConstants</code></strong> מקבל <code>(moduleNumber, driveMotorID, steerMotorID, driveInverted, steerInverted, canCoderID, canCoderInverted, canCoderOffset)</code>. המזהים וההיפוכים כאן הם אלה שבהם
   מנועי כל מודול משתמשים בפועל (הם דורסים את הערכים הזמניים בקבועי המנועים המשותפים), וההיסט הוא
   magnet offset של ה-CANcoder ברוטציות, מכויל כך שהמודול קורא אפס כשהגלגל מצביע קדימה. סדר
   המודולים (אינדקסים 0–3) חייב להתאים לסדר הפינות שבו משתמש <code>chassis.kinematics</code>: קדמי שמאל, קדמי
@@ -1171,10 +1170,11 @@
 <a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="p">}</span>
 </code></pre></div>
 <p>הבנאי בודק את <code>Robot.isReal()</code> ובונה או מודולי <code>SwerveModuleIOReal</code> אמיתיים עם <code>GyroIONavX</code>/
-<code>GyroIOPigeon2</code>, או <code>SwerveDriveSimulation</code> של MapleSim עם מודולים וגירוסקופ מדומים - הקוד שלכם
-אף פעם לא צריך להבחין בעצמו בין אמיתי לסימולציה.</p>
+<code>GyroIOPigeon2</code>, או מודולים מדומים (<code>DCMotorSim</code> של WPILib להנעה ולהיגוי) וגירוסקופ מדומה שמחושב
+מתנועת המודולים - הקוד שלכם אף פעם לא צריך להבחין בעצמו בין אמיתי לסימולציה. בסימולציה אין
+התנגשויות במגרש או החלקת גלגלים (ל-maple-sim עדיין אין גרסת 2027).</p>
 <h2 id="_3">נהיגה<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h2>
-<p>בכל לולאה, מזינים את התנועה הרצויה ל-<code>drive()</code> בתור <code>SwerveSpeeds</code> - תת-מחלקה של <code>ChassisSpeeds</code>
+<p>בכל לולאה, מזינים את התנועה הרצויה ל-<code>drive()</code> בתור <code>SwerveSpeeds</code> - תת-מחלקה של <code>ChassisVelocities</code>
 של הספרייה, שנושאת גם דגל <code>fieldRelative</code>. זה נכתב ב-<code>periodic()</code> של סאבסיסטם השילדה (זו הצורה
 הפשוטה ביותר; גרסת ה-state machine ב-<a href="../getting-started.html">איך מתחילים</a> קוראת במקום זה
 ל-<code>SwerveController.get().setControl(...)</code> מתוך פקודת מצב):</p>
@@ -1197,7 +1197,7 @@
 </code></pre></div>
 <p><code>drive()</code> לא מפעיל את המהירויות המבוקשות ישירות - הוא מתייחס אליהן כ<em>יעד</em> שמצב פנימי מאיץ אליו,
 כשהוא כפוף להגבלות התאוצה והמהירות מ-<code>SwerveConstants</code>. זה מה שגורם לשילדה להרגיש חלקה גם עם קלט
-ג'ויסטיק עצבני. ברובוט אמיתי, מהירויות השילדה הסופיות גם עוברות דיסקרטיזציה (<code>ChassisSpeeds.discretize</code>)
+ג'ויסטיק עצבני. ברובוט אמיתי, מהירויות השילדה הסופיות גם עוברות דיסקרטיזציה (<code>ChassisVelocities.discretize</code>)
 כדי לתקן את לולאת הפקודות בת 20 מ"ש.</p>
 <p>נקודות כניסה שימושיות נוספות, שאפשר לקרוא להן מכל פקודה או שיטה של הסאבסיסטם:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="n">Swerve</span><span class="p">.</span><span class="na">get</span><span class="p">().</span><span class="na">stop</span><span class="p">();</span><span class="w">              </span><span class="c1">// בקשת נהיגה ריקה</span>
@@ -1229,7 +1229,7 @@ velocity/acceleration) ו-PID לתזוזה, כדי שפקודות לא יצטר�
 <a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>
 <a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="c1">// להסתכל למיקום יעד יחסי למגרש (למשל, הספיקר), עם היסט אם המנגנון שצריך לכוון</span>
 <a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="c1">// הוא לא החזית של הרובוט:</span>
-<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="kt">double</span><span class="w"> </span><span class="n">omegaAtTarget</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">SwerveController</span><span class="p">.</span><span class="na">get</span><span class="p">().</span><span class="na">lookAt</span><span class="p">(</span><span class="n">targetPose</span><span class="p">,</span><span class="w"> </span><span class="n">Rotation2d</span><span class="p">.</span><span class="na">kZero</span><span class="p">);</span>
+<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="kt">double</span><span class="w"> </span><span class="n">omegaAtTarget</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">SwerveController</span><span class="p">.</span><span class="na">get</span><span class="p">().</span><span class="na">lookAt</span><span class="p">(</span><span class="n">targetPose</span><span class="p">,</span><span class="w"> </span><span class="n">Rotation2d</span><span class="p">.</span><span class="na">ZERO</span><span class="p">);</span>
 <a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a>
 <a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a><span class="c1">// לנסוע ישר לכיוון נקודה:</span>
 <a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a><span class="n">Translation2d</span><span class="w"> </span><span class="n">velocityToTarget</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">SwerveController</span><span class="p">.</span><span class="na">get</span><span class="p">().</span><span class="na">pidTo</span><span class="p">(</span><span class="n">targetTranslation</span><span class="p">);</span>
@@ -1241,7 +1241,7 @@ velocity/acceleration) ו-PID לתזוזה, כדי שפקודות לא יצטר�
 <h3 id="_4">שיתוף בטוח של השילדה בין פקודות<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h3>
 <p>כשכמה פקודות עלולות לרצות לנהוג בסוורב (שליטת נהג, כיוון אוטומטי, רצף ניקוד), <code>setControl</code>/<code>setChannel</code>
 מתפקד כמנגנון בעלות פשוט במקום להסתמך רק על מערכת ה-requirements של WPILib. קוראים לאלה מהפקודות שרוצות לנהוג - <code>setChannel</code> פעם אחת כשפקודה מתחילה (למשל ב-
-<code>initialize()</code>, או ב-omni-edge אל מצב), <code>setControl</code> בכל לולאה כל עוד היא רצה:</p>
+<code>initialize()</code>, או בתחילת פקודת מצב), <code>setControl</code> בכל לולאה כל עוד היא רצה:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="c1">// מי שאמור כרגע להיות רשאי לנהוג תופס את הערוץ:</span>
 <a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="n">SwerveController</span><span class="p">.</span><span class="na">get</span><span class="p">().</span><span class="na">setChannel</span><span class="p">(</span><span class="s">"AutoAim"</span><span class="p">);</span>
 <a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>

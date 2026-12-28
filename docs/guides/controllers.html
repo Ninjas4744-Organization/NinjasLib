@@ -920,7 +920,8 @@
 followers): percent-output, position, and velocity control, plus encoder/current/limit-switch
 readback. Write your subsystem against <code>Controller</code>'s API once, and the same code drives a real
 TalonFX, SparkMax, TalonSRX, VictorSPX, or a pure-software simulation, depending only on which
-<code>ControllerType</code> you pick and whether <code>Robot.isReal()</code>.</p>
+<code>ControllerType</code> you pick and whether <code>Robot.isReal()</code>. (TalonSRX/VictorSPX need Phoenix 5, which has
+no 2027 build yet; see <a href="../getting-started.html">Getting Started</a>.)</p>
 <h2 id="creating-a-controller">Creating a controller<a class="headerlink" href="#creating-a-controller" title="Permanent link">&para;</a></h2>
 <p>Always go through the factory method rather than constructing a <code>Controller</code> directly — it's what
 switches between real hardware and <code>SimulatedIO</code> for you:</p>

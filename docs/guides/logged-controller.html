@@ -895,7 +895,7 @@
 
 <h1 id="gamepad-input-loggedcommandcontroller">Gamepad Input (LoggedCommandController)<a class="headerlink" href="#gamepad-input-loggedcommandcontroller" title="Permanent link">&para;</a></h1>
 <p><code>LoggedCommandController</code> wraps a PS5 or Xbox gamepad to give you two things WPILib's own
-<code>CommandPS5Controller</code>/<code>CommandXboxController</code> don't: every button, POV direction, and axis is
+<code>CommandDualSenseController</code>/<code>CommandXboxController</code> don't: every button, POV direction, and axis is
 automatically logged via <code>NinjasLogger</code> each loop, and the PS5/Xbox difference is hidden behind one
 shared API (<code>cross()</code>/<code>circle()</code>/... map to <code>A()</code>/<code>B()</code>/... automatically depending on which IO you
 give it).</p>
@@ -918,7 +918,7 @@ controller polling in <code>robotPeriodic()</code>:</p>
 <code>CommandXboxController</code> button:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="n">driver</span><span class="p">.</span><span class="na">cross</span><span class="p">().</span><span class="na">onTrue</span><span class="p">(</span><span class="n">indexer</span><span class="p">.</span><span class="na">changeStateCommand</span><span class="p">(</span><span class="n">Indexer</span><span class="p">.</span><span class="na">State</span><span class="p">.</span><span class="na">INTAKING</span><span class="p">));</span>
 <a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="n">driver</span><span class="p">.</span><span class="na">R1</span><span class="p">().</span><span class="na">whileTrue</span><span class="p">(</span><span class="n">shooterCommand</span><span class="p">);</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="n">driver</span><span class="p">.</span><span class="na">povUp</span><span class="p">().</span><span class="na">onTrue</span><span class="p">(</span><span class="n">Commands</span><span class="p">.</span><span class="na">runOnce</span><span class="p">(()</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">RobotPose</span><span class="p">.</span><span class="na">get</span><span class="p">().</span><span class="na">resetGyro</span><span class="p">(</span><span class="n">Rotation2d</span><span class="p">.</span><span class="na">kZero</span><span class="p">)));</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="n">driver</span><span class="p">.</span><span class="na">povUp</span><span class="p">().</span><span class="na">onTrue</span><span class="p">(</span><span class="n">Commands</span><span class="p">.</span><span class="na">runOnce</span><span class="p">(()</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">RobotPose</span><span class="p">.</span><span class="na">get</span><span class="p">().</span><span class="na">resetGyro</span><span class="p">(</span><span class="n">Rotation2d</span><span class="p">.</span><span class="na">ZERO</span><span class="p">)));</span>
 </code></pre></div>
 <p>Face buttons are named both ways (<code>cross()</code>/<code>circle()</code>/<code>square()</code>/<code>triangle()</code> and
 <code>A()</code>/<code>B()</code>/<code>X()</code>/<code>Y()</code>) so you can use whichever naming matches the physical controller your drive

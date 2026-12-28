@@ -919,7 +919,8 @@
 <p><code>Controller</code> היא עטיפה אחידה מעל מנגנון מנוע בודד (עם followers אופציונליים): בקרת פלט אחוזי, מיקום,
 ומהירות, בתוספת קריאה חזרה של אנקודר/זרם/מתגי הגבלה. כותבים את תת-המערכת שלכם מול ה-API של
 <code>Controller</code> פעם אחת, וקוד זהה מפעיל TalonFX, SparkMax, TalonSRX, VictorSPX אמיתיים, או סימולציית
-תוכנה טהורה - תלוי רק באיזה <code>ControllerType</code> בוחרים ובאם <code>Robot.isReal()</code>.</p>
+תוכנה טהורה - תלוי רק באיזה <code>ControllerType</code> בוחרים ובאם <code>Robot.isReal()</code>. (TalonSRX/VictorSPX
+צריכים את Phoenix 5, שעדיין אין לו גרסת 2027; ראו <a href="../getting-started.html">איך מתחילים</a>.)</p>
 <h2 id="_2">יצירת בקר<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h2>
 <p>תמיד להשתמש בשיטת ה-factory במקום לבנות <code>Controller</code> ישירות - היא זאת שעוברת בין חומרה אמיתית ל-
 <code>SimulatedIO</code> בשבילכם:</p>
