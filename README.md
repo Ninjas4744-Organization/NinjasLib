@@ -42,8 +42,33 @@ Pose estimation and vision fusion.
 
 ### `statemachine/`
 A lightweight state machine base for organizing robot/subsystem behavior.
-- `StateSubsystem.java` – interface for a subsystem that adds its own logic to a shared state machine.
-- `StateMachineBase.java` – base for creating a statemachine subsystem.
+- `StateMachine.java` – the one state machine of the robot, used through static methods.
+- `StateSubsystem.java` – base class of a subsystem that says what it does in each state.
+- `StateMachineBase.java` – the implementation behind `StateMachine`.
+
+```mermaid
+flowchart TD
+    States["<b>States</b><br/>enum: the states of the whole robot"]
+    RC["<b>RobotContainer</b><br/>defineEdges()"]
+    TR["<b>Triggers, autonomous</b>"]
+    subgraph SUB["Subsystems: each extends StateSubsystem&lt;States&gt;"]
+        S1["<b>IntakeRail</b>"]
+        S2["<b>Shooter</b>"]
+        S3["<b>Indexer, ...</b>"]
+    end
+    SM["<b>StateMachine</b><br/>static methods, the only entry point"]
+    B["<b>StateMachineBase</b><br/>the one instance: graph, conditions, transitions"]
+    BG["<b>BackgroundCommand</b><br/>runs the commands of the current state"]
+    HW["<b>Motors and sensors</b>"]
+
+    States -.->|names the states| SM
+    RC -->|edges| SM
+    TR -->|changeState| SM
+    SUB -->|state commands, at-states, state ends| SM
+    SM --> B
+    B --> BG
+    BG -->|all subsystems in parallel| HW
+```
 
 ### `subsystem/`
 Common subsystem contracts.
@@ -175,7 +200,7 @@ Once the submodule is in place, import the module(s) you need like any other cla
 import first.lib.NinjasLib.swerve.Swerve;
 import first.lib.NinjasLib.swerve.constants.SwerveConstants;
 import first.lib.NinjasLib.localization.vision.Vision;
-import first.lib.NinjasLib.statemachine.StateMachineBase;
+import first.lib.NinjasLib.statemachine.StateMachine;
 ```
 
 Typical setup pattern:
@@ -184,7 +209,7 @@ Typical setup pattern:
 2. Instantiate the module's real/sim `IO` implementation based on `Robot.isReal()`, and pass it into the module's main class (e.g. `new Swerve(isReal ? new SwerveModuleIOReal(...) : new SwerveModuleIOSim(...), ...)`).
 3. Register the module as a subsystem (implementing `ISubsystem` where applicable) and call its `periodic()` from your subsystem's periodic loop.
 4. Wire up commands from `commands/` and controller input from `loggedcontroller/` in `RobotContainer`.
-5. If using a state machine, list your robot's states in an enum and build a `StateMachineBase` from it; subsystems that share one machine implement `StateSubsystem`. See [the state machine guide](docs/_src/guides/state-machine.md).
+5. If using a state machine, list your robot's states in an enum, define the edges with `StateMachine.addEdge` in `RobotContainer`, and make each subsystem extend `StateSubsystem` and add its state commands in its constructor. See [the state machine guide](docs/_src/guides/state-machine.md).
 
 ### 6. Removing the submodule
 

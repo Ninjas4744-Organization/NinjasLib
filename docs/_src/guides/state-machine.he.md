@@ -5,8 +5,8 @@
 
 | מחלקה | מה היא |
 |---|---|
-| `StateMachineBase<S>` | מכונת המצבים: הגרף, הלוגיקה של המצבים והמעברים. זו `SubsystemBase`. |
-| `StateSubsystem<S>` | ממשק לתת־מערכת שמוסיפה את הלוגיקה שלה למכונה משותפת. |
+| `StateMachine` | מכונת המצבים של הרובוט, דרך מתודות סטטיות כמו `CommandScheduler`. אין מה ליצור. |
+| `StateSubsystem<S>` | מחלקת הבסיס של תת־מערכת שאומרת מה היא עושה במצבים. יורשים ממנה במקום מ־`SubsystemBase`. |
 | `StateEndCommand` | רצף המתנות, משמש כתנאי ליציאה ממצב. ראו [פקודות](commands.md). |
 | `BackgroundCommand` | ה"תא" שבו המכונה מריצה את פקודת המצב הנוכחית. ראו [פקודות](commands.md). |
 
@@ -33,6 +33,54 @@ stateDiagram-v2
     SHOOT --> IDLE: after 1 s
 ```
 
+## ארכיטקטורה
+
+יש **מכונת מצבים אחת** לכל הרובוט. שלושה מקומות מדברים איתה, ולכל אחד תפקיד אחד:
+
+```mermaid
+flowchart TD
+    States["<b>States</b><br/>enum: the states of the whole robot"]
+    RC["<b>RobotContainer</b><br/>defineEdges()"]
+    TR["<b>Triggers, autonomous</b>"]
+    subgraph SUB["Subsystems: each extends StateSubsystem&lt;States&gt;"]
+        S1["<b>IntakeRail</b>"]
+        S2["<b>Shooter</b>"]
+        S3["<b>Indexer, ...</b>"]
+    end
+    SM["<b>StateMachine</b><br/>static methods, the only entry point"]
+    B["<b>StateMachineBase</b><br/>the one instance: graph, conditions, transitions"]
+    BG["<b>BackgroundCommand</b><br/>runs the commands of the current state"]
+    HW["<b>Motors and sensors</b>"]
+
+    States -.->|names the states| SM
+    RC -->|edges| SM
+    TR -->|changeState| SM
+    SUB -->|state commands, at-states, state ends| SM
+    SM --> B
+    B --> BG
+    BG -->|all subsystems in parallel| HW
+```
+
+| חלק | התפקיד שלו | מה הוא לא עושה |
+|---|---|---|
+| `States` | מפרט את המצבים של כל הרובוט | |
+| `RobotContainer` | מגדיר את הקשתות: איזה מצב יכול לבוא אחרי איזה | לא אומר מה תת־מערכת עושה |
+| כל תת־מערכת | אומרת מה **היא** עושה בכל מצב, ואיך יודעים שהגיעה | לא מגדירה קשתות |
+| Triggers ואוטונומי | מבקשים מצב | לא מזיזים חומרה ישירות |
+| `StateMachine` | מעבירה כל קריאה ל־`StateMachineBase` היחידה | |
+| `StateMachineBase` | מחזיקה את הגרף ומריצה את המעברים. פנימית לספרייה. | |
+
+### מי עושה מה
+
+`StateSubsystem` מוסיפה הכול תחת תת־המערכת שקראה לה, אז המכונה יודעת למי שייכים כל פקודה, תנאי וסוף מצב:
+
+- **מעבר תקוע אומר מי מעכב:** `Still not at RESET after 5.0 seconds: waiting for IntakeRail`.
+- **סוף מצב אומר מי גרם לו:** `State end condition HUB -> UNJAM_HUB (Accelerator)`.
+- **`printGraph()` מפרטת את המצבים שאין לתת־מערכת פקודה עבורם.** לפעמים זה בכוונה.
+- **בלוג יש את ההגעה של כל תת־מערכת** ב־`At State/<subsystem>`, וגם `Waiting For`.
+
+המצב עדיין משותף: הרובוט מגיע אליו רק כש**כל** תתי־המערכות הגיעו.
+
 ## איך עובד מעבר
 
 `changeState(B)` כשנמצאים ב־`A`:
@@ -48,26 +96,24 @@ stateDiagram-v2
 
 ## הגדרת מכונת מצבים
 
-### מכונה אחת, כמה תת־מערכות
-
-זה המבנה המומלץ כשהמצבים מתארים את הרובוט כולו. **הקשתות נמצאות במקום אחד**, ו**כל תת־מערכת אומרת מה
-היא עושה** בכל מצב.
+**הקשתות נמצאות במקום אחד**, ו**כל תת־מערכת אומרת בבנאי שלה מה היא עושה** בכל מצב.
 
 ```java
-public enum RobotStates { UNKNOWN, IDLE, INTAKE, PREPARE, SHOOT }
+public enum States { UNKNOWN, IDLE, INTAKE, PREPARE, SHOOT }
 ```
 
 ```java
-public class Shooter extends SubsystemBase implements StateSubsystem<RobotStates> {
-    @Override
-    public void defineStates(StateMachineBase<RobotStates> machine) {
-        machine.addStateCommand(IDLE, stopCmd());
-        machine.addStateCommand(INTAKE, stopCmd());
-        machine.addStateCommand(PREPARE, spinUpCmd());
-        machine.addStateCommand(SHOOT, spinUpCmd());
+public class Shooter extends StateSubsystem<States> {
+    public Shooter() {
+        addStateCommand(IDLE, stopCmd());
+        addStateCommand(INTAKE, stopCmd());
+        addStateCommand(PREPARE, spinUpCmd());
+        addStateCommand(SHOOT, spinUpCmd());
 
-        machine.addStateEnd(PREPARE, this::atSpeed, SHOOT);
-        machine.addStateEnd(SHOOT, Seconds.of(1), IDLE);
+        addAtState(PREPARE, this::atSpeed);
+
+        addStateEnd(PREPARE, () -> true, SHOOT); // as soon as PREPARE is reached
+        addStateEnd(SHOOT, Seconds.of(1), IDLE);
     }
 }
 ```
@@ -76,24 +122,25 @@ public class Shooter extends SubsystemBase implements StateSubsystem<RobotStates
 public class RobotContainer {
     private final Intake intake = new Intake();
     private final Shooter shooter = new Shooter();
-    private final StateMachineBase<RobotStates> machine = StateMachineBase.getInstance(RobotStates.class);
 
     public RobotContainer() {
-        machine.setName("Robot"); // part of the log keys
+        defineEdges();
+        StateMachine.printGraph();
+    }
 
-        machine.addEdge(UNKNOWN, IDLE);
-        machine.addEdge(IDLE, INTAKE);
-        machine.addEdge(INTAKE, IDLE);
-        machine.addEdge(IDLE, PREPARE);
-        machine.addEdge(PREPARE, SHOOT);
-        machine.addEdge(SHOOT, IDLE);
-
-        List.<StateSubsystem<RobotStates>>of(intake, shooter)
-            .forEach(subsystem -> subsystem.defineStates(machine));
-
-        machine.printGraph();
+    private static void defineEdges() {
+        StateMachine.addEdge(UNKNOWN, IDLE);
+        StateMachine.addBiEdge(IDLE, INTAKE);
+        StateMachine.addEdge(IDLE, PREPARE);
+        StateMachine.addEdge(PREPARE, SHOOT);
+        StateMachine.addEdge(SHOOT, IDLE);
     }
 }
+```
+
+```java
+// anywhere, for example in the triggers
+controller.R1().onTrue(StateMachine.changeStateCommand(INTAKE));
 ```
 
 כשכמה תת־מערכות משתמשות באותו מצב:
@@ -108,9 +155,11 @@ public class RobotContainer {
 
 | פונקציה | מה היא עושה |
 |---|---|
-| `getInstance(states)` | סטטית. מחזירה את מכונת המצבים היחידה של הרובוט, כמו `CommandScheduler`. הקריאה הראשונה יוצרת אותה עם כל ערכי ה־enum כמצבים. הבנאי פרטי. |
-| `defineStates(machine)` | המתודה היחידה של `StateSubsystem`: הוספת הפקודות, התנאים וסופי המצב של תת־המערכת. |
-| `printGraph()` | מדפיסה כל מצב והקשתות שלו.|
+| `extends StateSubsystem<States>` | נותן לתת־המערכת את `addStateCommand`, `addAtState`, `addStateAction` ו־`addStateEnd`. |
+| `printGraph()` | מדפיסה כל מצב והקשתות שלו, ואת המצבים שאין לתת־מערכת פקודה עבורם. קוראים לה אחרי שכל תתי־המערכות נוצרו. |
+
+המכונה נוצרת בקריאה הראשונה שמזכירה מצב, ומתחילה בערך הראשון של ה־enum. כל ערכי ה־enum הם מצבים, ואי אפשר
+להשתמש בשני enums. מתודות שלא מזכירות מצב, כמו `getCurrentState()`, זורקות חריגה אם המכונה עוד לא נוצרה.
 
 ### קשתות
 
@@ -124,6 +173,8 @@ public class RobotContainer {
 | `addBiEdge(first, second)` | שני הכיוונים בין השניים. כל צד יכול להיות מצב או `List`; מצבים באותה רשימה לא מתחברים זה לזה. |
 
 ### לוגיקה של מצב
+
+בתוך תת־מערכת קוראים להן ישירות. מבחוץ מעבירים את תת־המערכת ראשונה: `StateMachine.addAtState(subsystem, state, condition)`.
 
 | פונקציה | מה היא עושה |
 |---|---|
@@ -151,7 +202,7 @@ public class RobotContainer {
 | `forceStateCommand(state)` | `forceState` כפקודה מיידית. |
 
 הפקודות המיידיות מסתיימות מיד. כדי לחכות למצב, מוסיפים
-`Commands.waitUntil(() -> machine.isInStates(SHOOT))`.
+`Commands.waitUntil(() -> StateMachine.isInStates(SHOOT))`.
 
 ### קריאת המצב
 
@@ -166,10 +217,9 @@ public class RobotContainer {
 | `isRunningPath()` | האם יש במסלול צעדים שמחכים. |
 | `getPathTarget()` | המצב האחרון במסלול, או `null`. |
 | `getCurrentPath()` | הצעדים שעוד מחכים, או `null`. |
-| `periodic()` | בודקת סופים והגעה, וכותבת לוג. רצה לבד; אם דורסים אותה, קוראים ל־`super.periodic()`. |
 
-מפתחות הלוג הם `<logPrefix>/<name>/State Machine/...`: `Is Transitioning`, `Current State`,
-`Target State` ו־`Path States`.
+מפתחות הלוג הם `Subsystems/Robot/State Machine/...`: `Is Transitioning`, `Current State`,
+`Target State`, `Path States`, `Waiting For` ו־`At State/<subsystem>`.
 
 ## שיטות עבודה מומלצות
 
@@ -181,7 +231,7 @@ public class RobotContainer {
 המצבים:
 
 ```java
-private Command commandFor(RobotStates state) {
+private Command commandFor(States state) {
     return switch (state) {
         case UNKNOWN -> Commands.none();
         case IDLE, INTAKE -> stopCmd();
@@ -189,8 +239,8 @@ private Command commandFor(RobotStates state) {
     };
 }
 
-for (RobotStates state : RobotStates.values())
-    machine.addStateCommand(state, commandFor(state));
+for (States state : States.values())
+    addStateCommand(state, commandFor(state));
 ```
 
 **צרו פקודה חדשה בכל קריאה.** כתבו את `stopCmd()` כמתודה שמחזירה פקודה חדשה. אובייקט פקודה שהורכב עם
@@ -205,7 +255,7 @@ for (RobotStates state : RobotStates.values())
 **השוו מדידות ליעד של המצב עצמו.** מיד אחרי מעבר, ה־"at goal" של בקר עדיין יכול להתייחס ליעד הקודם.
 
 ```java
-machine.addAtState(CLOSED, () -> Math.abs(getPosition() - kClosed) < kTolerance);
+addAtState(CLOSED, () -> Math.abs(getPosition() - kClosed) < kTolerance);
 ```
 
 **בסופי מצב רק מחכים.** סוף מצב מחליט *מתי לצאת*. הזזת חומרה שייכת לפקודת המצב.
@@ -227,7 +277,7 @@ machine.addAtState(CLOSED, () -> Math.abs(getPosition() - kClosed) < kTolerance)
 | בעיה | הסיבה הרגילה |
 |---|---|
 | `changeState` לא עושה כלום | אין קשת מהמצב הנוכחי, או שהמכונה עדיין במעבר |
-| תקוע במעבר, אזהרה אחרי 5 שניות | תנאי הגעה שאף פעם לא מתקיים |
+| תקוע במעבר, אזהרה אחרי 5 שניות | תנאי הגעה שאף פעם לא מתקיים. האזהרה אומרת לאיזו תת־מערכת מחכים |
 | סוף מצב לא מופעל | אין קשת למצב הבא, או שעוד לא הגענו למצב |
 | מצב ההתחלה לא עושה כלום | הפקודה שלו רצה רק אחרי שנכנסים אליו |
 | `IllegalArgumentException` על requirements | שתי פקודות של אותו מצב דורשות את אותה תת־מערכת |

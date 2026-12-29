@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.wpilib.command2.Command;
 import org.wpilib.command2.CommandScheduler;
 import org.wpilib.command2.Commands;
+import org.wpilib.command2.SubsystemBase;
 import org.wpilib.units.Units;
 
 import first.lib.NinjasLib.commands.StateEndCommand;
@@ -32,10 +33,20 @@ import first.lib.NinjasLib.testutil.SimSupport;
 class StateMachineBaseTest {
     enum S { A, B, C, D, E }
 
+    /** The subsystem the tests add state logic for. */
+    private static SubsystemBase owner;
+
+    private static SubsystemBase subsystem(String name) {
+        SubsystemBase subsystem = new SubsystemBase() {};
+        subsystem.setName(name);
+        return subsystem;
+    }
+
     /** A new state machine in the given state, after applying the definition to it. */
     private static StateMachineBase<S> newMachine(S start, Consumer<StateMachineBase<S>> definition) {
         StateMachineBase.resetInstance();
         StateMachineBase<S> machine = StateMachineBase.getInstance(S.class);
+        owner = subsystem("Owner");
         machine.assumeState(start);
         definition.accept(machine);
         return machine;
@@ -92,8 +103,8 @@ class StateMachineBaseTest {
                 m.addEdge(S.A, S.B);
                 m.addEdge(S.A, S.C);
                 m.addEdge(S.B, S.C);
-                m.addStateCommand(S.B, bCommand);
-                m.addAtState(S.B, () -> gate.open);
+                m.addStateCommand(owner, S.B, bCommand);
+                m.addAtState(owner, S.B, () -> gate.open);
             });
         }
 
@@ -218,10 +229,10 @@ class StateMachineBaseTest {
         private StateMachineBase<S> machine() {
             return newMachine(S.A, m -> {
                 m.addEdge(S.A, S.B);
-                m.addStateCommand(S.B, Commands.run(() -> firstRuns++));
-                m.addStateCommand(S.B, Commands.run(() -> secondRuns++));
-                m.addAtState(S.B, () -> first.open);
-                m.addAtState(S.B, () -> second.open);
+                m.addStateCommand(owner, S.B, Commands.run(() -> firstRuns++));
+                m.addStateCommand(owner, S.B, Commands.run(() -> secondRuns++));
+                m.addAtState(owner, S.B, () -> first.open);
+                m.addAtState(owner, S.B, () -> second.open);
             });
         }
 
@@ -244,7 +255,7 @@ class StateMachineBaseTest {
         void anActionStateIsReachedWhenItsCommandFinishes() {
             StateMachineBase<S> machine = newMachine(S.A, m -> {
                 m.addEdge(S.A, S.B);
-                m.addStateAction(S.B, first.command());
+                m.addStateAction(owner, S.B, first.command());
             });
             machine.changeState(S.B);
             SimSupport.runScheduler(3);
@@ -266,8 +277,8 @@ class StateMachineBaseTest {
             StateMachineBase<S> machine = newMachine(S.A, m -> {
                 m.addEdge(S.A, S.B);
                 m.addEdge(S.B, S.C);
-                m.addAtState(S.C, () -> arrival.open);
-                m.addStateEnd(S.B, () -> endGate.open, S.C);
+                m.addAtState(owner, S.C, () -> arrival.open);
+                m.addStateEnd(owner, S.B, () -> endGate.open, S.C);
             });
             machine.changeState(S.B);
             settle(machine);
@@ -292,7 +303,7 @@ class StateMachineBaseTest {
             StateMachineBase<S> machine = newMachine(S.A, m -> {
                 m.addEdge(S.A, S.B);
                 m.addEdge(S.B, S.C);
-                m.addStateEnd(S.B, Units.Seconds.of(1), S.C);
+                m.addStateEnd(owner, S.B, Units.Seconds.of(1), S.C);
             });
             SimSupport.pauseTime();
             try {
@@ -319,7 +330,7 @@ class StateMachineBaseTest {
             StateMachineBase<S> machine = newMachine(S.A, m -> {
                 m.addEdge(S.A, S.B);
                 m.addEdge(S.B, S.C);
-                m.addStateEnd(S.B, new StateEndCommand(endGate.command()), S.C);
+                m.addStateEnd(owner, S.B, new StateEndCommand(endGate.command()), S.C);
             });
             machine.changeState(S.B);
             settle(machine);
@@ -335,7 +346,7 @@ class StateMachineBaseTest {
         void endIsIgnoredWithoutAnEdgeToItsNextState() {
             StateMachineBase<S> machine = newMachine(S.A, m -> {
                 m.addEdge(S.A, S.B);
-                m.addStateEnd(S.B, () -> endGate.open, S.D); // no B -> D edge
+                m.addStateEnd(owner, S.B, () -> endGate.open, S.D); // no B -> D edge
             });
             machine.changeState(S.B);
             settle(machine);
@@ -354,7 +365,7 @@ class StateMachineBaseTest {
                 m.addEdge(S.A, S.B);
                 m.addEdge(S.B, S.C);
                 m.addEdge(S.B, S.D);
-                m.addStateEnd(S.B, end, S.C);
+                m.addStateEnd(owner, S.B, end, S.C);
             });
             machine.changeState(S.B);
             settle(machine);
@@ -375,7 +386,7 @@ class StateMachineBaseTest {
             StateEndCommand end = new StateEndCommand(endGate.command());
             StateMachineBase<S> machine = newMachine(S.A, m -> {
                 m.addEdge(S.D, S.E);
-                m.addStateEnd(S.D, end, S.E);
+                m.addStateEnd(owner, S.D, end, S.E);
             });
             machine.forceState(S.D);
             assertTrue(end.isScheduled());
@@ -391,8 +402,8 @@ class StateMachineBaseTest {
             StateMachineBase<S> machine = newMachine(S.A, m -> {
                 m.addEdge(S.A, S.B);
                 m.addEdge(S.B, S.C);
-                m.addStateEnd(S.B, () -> endGate.open, S.D); // no B -> D edge
-                m.addStateEnd(S.B, () -> endGate.open, S.C);
+                m.addStateEnd(owner, S.B, () -> endGate.open, S.D); // no B -> D edge
+                m.addStateEnd(owner, S.B, () -> endGate.open, S.C);
             });
             machine.changeState(S.B);
             settle(machine);
@@ -414,7 +425,7 @@ class StateMachineBaseTest {
                 m.addEdge(S.A, S.B);
                 m.addEdge(S.B, S.C);
                 m.addEdge(S.C, S.B);
-                m.addStateCommand(S.B, Commands.run(() -> counter++));
+                m.addStateCommand(owner, S.B, Commands.run(() -> counter++));
             });
         }
 
@@ -477,7 +488,7 @@ class StateMachineBaseTest {
                 m.addEdge(S.C, S.D);
                 m.addEdge(S.A, S.E);
                 m.addEdge(S.E, S.D);
-                m.addAtState(S.E, () -> firstHop.open);
+                m.addAtState(owner, S.E, () -> firstHop.open);
             });
         }
 
@@ -588,7 +599,7 @@ class StateMachineBaseTest {
             machine = newMachine(S.A, m -> {
                 m.addEdge(S.A, S.B);
                 m.addEdge(S.B, S.C);
-                m.addAtState(S.B, () -> false);
+                m.addAtState(owner, S.B, () -> false);
             });
         }
 
@@ -616,6 +627,40 @@ class StateMachineBaseTest {
             SimSupport.runScheduler();
 
             assertEquals(S.D, machine.getCurrentState());
+        }
+    }
+
+    @Nested
+    class Subsystems {
+        private final Gate arm = new Gate();
+        private final Gate wrist = new Gate();
+
+        @Test
+        void aStateIsReachedWhenEverySubsystemReachedIt() {
+            StateMachineBase<S> machine = newMachine(S.A, m -> {
+                m.addEdge(S.A, S.B);
+                m.addAtState(subsystem("Arm"), S.B, () -> arm.open);
+                m.addAtState(subsystem("Wrist"), S.B, () -> wrist.open);
+            });
+            machine.changeState(S.B);
+            SimSupport.runScheduler(3);
+            assertEquals(List.of("Arm", "Wrist"), machine.waitingFor(S.B));
+
+            arm.open = true;
+            SimSupport.runScheduler();
+            assertEquals(List.of("Wrist"), machine.waitingFor(S.B));
+            assertTrue(machine.isTransitioning());
+
+            wrist.open = true;
+            SimSupport.runScheduler();
+            assertEquals(S.B, machine.getCurrentState());
+        }
+
+        @Test
+        void knowsTheStatesASubsystemHasNoCommandFor() {
+            StateMachineBase<S> machine = newMachine(S.A, m -> m.addStateCommand(owner, S.B, Commands.none()));
+
+            assertEquals(java.util.Set.of(S.C, S.D, S.E), machine.statesWithoutCommand(owner));
         }
     }
 }

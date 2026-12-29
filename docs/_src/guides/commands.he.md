@@ -7,7 +7,7 @@ NinjasLib מגיעה עם כמה מחלקות `Command`/עזר קטנות שחו
 
 מתנהג כמו `SequentialCommandGroup` של WPILib, עם הבדל אחד: ברגע שהיא מסתיימת, `isFinished()`
 ממשיך להחזיר `true` לתמיד במקום רק עד שהקבוצה מורצת מחדש. זה מה ש-
-[`StateMachineBase.addStateEnd`](state-machine.md) מצפה לו, כיוון שהוא בודק `isFinished()` פעם
+[`StateMachine.addStateEnd`](state-machine.md) מצפה לו, כיוון שהוא בודק `isFinished()` פעם
 אחת בכל לולאה וצריך תשובה יציבה במקום כזו שעלולה לחזור ל-`false`.
 
 ```java
@@ -23,7 +23,7 @@ addStateEnd(State.INTAKING,
 ## `BackgroundCommand`
 
 לא `Command` בעצמה - חריץ קטן שמחזיק פקודה רצה אחת לכל היותר, ומבטל אוטומטית מה שרץ כשמקצים משימה
-חדשה. זה מה ש-[`StateMachineBase`](state-machine.md) משתמש בו פנימית ל-`addStateCommand`, אבל זה
+חדשה. זה מה ש-[`StateMachine`](state-machine.md) משתמש בו פנימית ל-`addStateCommand`, אבל זה
 שימושי באותה מידה בכל פעם שצריך "תריץ את המשימה הזאת עכשיו, אבל התחלת משימה חדשה תבטל את הישנה":
 
 ```java

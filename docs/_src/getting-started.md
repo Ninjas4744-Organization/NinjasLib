@@ -38,7 +38,7 @@ git submodule and it compiles alongside your own code.
 
     ```groovy
     dependencies {
-        implementation 'org.jgrapht:jgrapht-core:1.5.2' // used by StateMachineBase
+        implementation 'org.jgrapht:jgrapht-core:1.5.2' // used by StateMachine
     }
     ```
 
@@ -61,10 +61,9 @@ Two subsystems come up on essentially every NinjasLib robot: a drivetrain subsys
 part in the robot's state machine through `StateSubsystem`:
 
 ```java
-public enum RobotStates { UNKNOWN, DRIVER, AUTO }
+public enum States { UNKNOWN, DRIVER, AUTO }
 
-public class SwerveSubsystem extends SubsystemBase implements StateSubsystem<RobotStates> {
-
+public class SwerveSubsystem extends StateSubsystem<States> {
     private final DoubleSupplier driverLeftX, driverLeftY, driverRightX, driverRightY;
     private SwerveSpeeds autoInput = new SwerveSpeeds();
 
@@ -79,15 +78,12 @@ public class SwerveSubsystem extends SubsystemBase implements StateSubsystem<Rob
         Swerve.setInstance(new Swerve(SubsystemConstants.kSwerve));
         SwerveController.setInstance(new SwerveController(SubsystemConstants.kSwerveController));
         SwerveController.get().setChannel("Driver");
-    }
 
-    @Override
-    public void defineStates(StateMachineBase<RobotStates> machine) {
         // While in a mode, claim the channel and keep feeding SwerveController.
-        machine.addStateCommand(RobotStates.DRIVER, Commands.sequence(
+        addStateCommand(States.DRIVER, Commands.sequence(
             Commands.runOnce(() -> SwerveController.get().setChannel("Driver")),
             Commands.run(() -> SwerveController.get().setControl(getDriverInput(), "Driver"))));
-        machine.addStateCommand(RobotStates.AUTO, Commands.sequence(
+        addStateCommand(States.AUTO, Commands.sequence(
             Commands.runOnce(() -> SwerveController.get().setChannel("Auto")),
             Commands.run(() -> SwerveController.get().setControl(autoInput, "Auto"))));
     }
@@ -111,13 +107,11 @@ public class SwerveSubsystem extends SubsystemBase implements StateSubsystem<Rob
 
 ```java
 // RobotContainer
-StateMachineBase<RobotStates> machine = StateMachineBase.getInstance(RobotStates.class);
-machine.addOmniEdge(RobotStates.DRIVER);
-machine.addOmniEdge(RobotStates.AUTO);
-swerveSubsystem.defineStates(machine);
+StateMachine.addOmniEdge(States.DRIVER);
+StateMachine.addOmniEdge(States.AUTO);
 ```
 
-Call `machine.changeStateForce(RobotStates.DRIVER)` in `teleopInit()` and `machine.changeStateForce(RobotStates.AUTO)` in
+Call `StateMachine.changeStateForce(States.DRIVER)` in `teleopInit()` and `StateMachine.changeStateForce(States.AUTO)` in
 `autonomousInit()`. This is a deliberately trimmed-down version: see [State Machines](guides/state-machine.md)
 for how states, edges and state commands work, and [Swerve Drive](guides/swerve.md) for everything
 `Swerve`/`SwerveController` themselves offer. All states share the `SwerveController` channel gate, so exactly

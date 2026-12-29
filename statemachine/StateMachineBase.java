@@ -17,9 +17,12 @@ import org.jgrapht.graph.DefaultEdge;
 import org.jgrapht.graph.SimpleDirectedGraph;
 
 import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 
 /**
@@ -36,20 +39,17 @@ import java.util.function.BooleanSupplier;
  * Drive it with {@link #changeState} or {@link #changeStateForce} (one edge), {@link #runStatesPath} (several
  * edges), {@link #forceState} (ignore the graph) or {@link #assumeState} (only set where the robot is).
  * <p>
- * There is one state machine for the whole robot, reached with {@link #getInstance}. Define its edges and states
- * from outside (see {@link StateSubsystem}). Several subsystems can add a command, a condition and ends to the
- * same state.
+ * The machine behind {@link StateMachine}, which is the way to use it.
  * <p>
  * The starting state is only a label: its state command and state ends don't start until the machine enters a
  * state through a transition or {@link #forceState}. Start in a state that means "not known yet".
  * <p>
  * {@link #periodic()} checks the state ends, checks whether the target state was reached and logs the machine
- * through {@link NinjasLogger}. It runs every loop by itself because this is a {@link SubsystemBase}; a subclass
- * that overrides it must call {@code super.periodic()}.
+ * through {@link NinjasLogger}. It runs every loop by itself because this is a {@link SubsystemBase}.
  *
  * @param <StateEnum> The enum type listing every state of this state machine.
  */
-public class StateMachineBase<StateEnum extends Enum<StateEnum>> extends SubsystemBase {
+class StateMachineBase<StateEnum extends Enum<StateEnum>> extends SubsystemBase {
     private static final double kStuckWarningSeconds = 5;
     private static StateMachineBase<?> instance;
 
@@ -61,7 +61,10 @@ public class StateMachineBase<StateEnum extends Enum<StateEnum>> extends Subsyst
 
     private final Map<StateEnum, Map<Command, StateEnum>> stateEnds;
     private final Map<StateEnum, Command> stateCommands;
-    private final Map<StateEnum, BooleanSupplier> atStateConditions;
+    private final Map<StateEnum, Map<SubsystemBase, BooleanSupplier>> atStateConditions;
+    /** Every subsystem that added something, and the states it has a command for. */
+    private final Map<SubsystemBase, Set<StateEnum>> subsystems = new LinkedHashMap<>();
+    private final Map<Command, SubsystemBase> stateEndOwners = new HashMap<>();
     private final BackgroundCommand stateCommand;
 
     private int transitionLoops;
@@ -94,12 +97,23 @@ public class StateMachineBase<StateEnum extends Enum<StateEnum>> extends Subsyst
         return (StateMachineBase<S>) instance;
     }
 
+    /** The created state machine, for calls that don't name a state. */
+    @SuppressWarnings("unchecked")
+    static <S extends Enum<S>> StateMachineBase<S> existing() {
+        if (instance == null)
+            throw new IllegalStateException("No state was added to the state machine yet");
+
+        return (StateMachineBase<S>) instance;
+    }
+
     /** For tests of the library only: the next {@link #getInstance} creates a new state machine. */
     static void resetInstance() {
         instance = null;
     }
 
     private StateMachineBase(Class<StateEnum> states) {
+        setName("Robot"); // part of the log keys
+
         graph = new SimpleDirectedGraph<>(DefaultEdge.class);
 
         stateEnds = new HashMap<>();
@@ -130,7 +144,7 @@ public class StateMachineBase<StateEnum extends Enum<StateEnum>> extends Subsyst
             if(ends != null) {
                 for(Command end : ends.keySet()) {
                     if(end.isFinished() && canTransitionTo(ends.get(end))) {
-                        NinjasLogger.logEvent("[" + getName() + "] State end condition " + getCurrentState().name() + " -> " + ends.get(end).name());
+                        NinjasLogger.logEvent("[" + getName() + "] State end condition " + getCurrentState().name() + " -> " + ends.get(end).name() + " (" + stateEndOwners.get(end).getName() + ")");
                         changeState(ends.get(end));
                         break;
                     }
@@ -144,7 +158,7 @@ public class StateMachineBase<StateEnum extends Enum<StateEnum>> extends Subsyst
                 arrive();
             } else if (!warnedStuck && transitionTimer.hasElapsed(kStuckWarningSeconds)) {
                 warnedStuck = true;
-                DriverStationErrors.reportWarning("[" + getName() + "] Still not at " + targetState.name() + " after " + kStuckWarningSeconds + " seconds", false);
+                DriverStationErrors.reportWarning("[" + getName() + "] Still not at " + targetState.name() + " after " + kStuckWarningSeconds + " seconds: waiting for " + String.join(", ", waitingFor(targetState)), false);
             }
         }
 
@@ -152,15 +166,40 @@ public class StateMachineBase<StateEnum extends Enum<StateEnum>> extends Subsyst
         NinjasLogger.log(logPrefix + "/" + getName() + "/State Machine/Current State", getCurrentState().name());
         NinjasLogger.log(logPrefix + "/" + getName() + "/State Machine/Target State", getTargetState() == null ? "N/A" : getTargetState().name());
         NinjasLogger.log(logPrefix + "/" + getName() + "/State Machine/Path States", currentPath == null ? new String[0] : currentPath.stream().map(Enum::name).toArray(String[]::new));
+
+        // Which subsystems are at the state the robot is in or going to
+        List<String> waitingFor = waitingFor(isTransitioning() ? targetState : currentState);
+        NinjasLogger.log(logPrefix + "/" + getName() + "/State Machine/Waiting For", isTransitioning() ? waitingFor.toArray(String[]::new) : new String[0]);
+        for (SubsystemBase subsystem : subsystems.keySet())
+            NinjasLogger.log(logPrefix + "/" + getName() + "/State Machine/At State/" + subsystem.getName(), !waitingFor.contains(subsystem.getName()));
     }
 
     private boolean hasArrived() {
-        BooleanSupplier condition = atStateConditions.get(targetState);
-        if (condition == null)
+        if (!atStateConditions.containsKey(targetState))
             return true;
 
-        // Give the state command and the sensor inputs one loop to update before trusting the condition
-        return transitionLoops++ > 0 && condition.getAsBoolean();
+        // Give the state command and the sensor inputs one loop to update before trusting the conditions
+        return transitionLoops++ > 0 && waitingFor(targetState).isEmpty();
+    }
+
+    /** The names of the subsystems whose at-state condition for the state is false. */
+    List<String> waitingFor(StateEnum state) {
+        return atStateConditions.getOrDefault(state, Map.of()).entrySet().stream()
+            .filter(condition -> !condition.getValue().getAsBoolean())
+            .map(condition -> condition.getKey().getName())
+            .toList();
+    }
+
+    /** The states, other than the starting one, that the subsystem has no state command for. */
+    Set<StateEnum> statesWithoutCommand(SubsystemBase subsystem) {
+        Set<StateEnum> states = EnumSet.allOf(stateEnumClass);
+        states.remove(stateEnumClass.getEnumConstants()[0]);
+        states.removeAll(statesOf(subsystem));
+        return states;
+    }
+
+    private Set<StateEnum> statesOf(SubsystemBase subsystem) {
+        return subsystems.computeIfAbsent(subsystem, key -> EnumSet.noneOf(stateEnumClass));
     }
 
     private void arrive() {
@@ -516,35 +555,44 @@ public class StateMachineBase<StateEnum extends Enum<StateEnum>> extends Subsyst
      * When the command finishes running, the statemachine will transition from the state to the wanted state.
      * The command MUST NOT convey actual logic, but should only be for waiting for some event.
      * For example, any waitUntil or waitTime commands are accepted.
+     * @param subsystem The subsystem this belongs to.
      * @param state The state this end condition applies to.
      * @param waitCommand A command which represents an end condition which when finishes will transition to the state.
      * @param nextState The state to transition to when command finishes.
      */
-    public void addStateEnd(StateEnum state, StateEndCommand waitCommand, StateEnum nextState) {
+    public void addStateEnd(SubsystemBase subsystem, StateEnum state, StateEndCommand waitCommand, StateEnum nextState) {
+        addStateEnd(subsystem, state, (Command) waitCommand, nextState);
+    }
+
+    private void addStateEnd(SubsystemBase subsystem, StateEnum state, Command waitCommand, StateEnum nextState) {
+        statesOf(subsystem);
         stateEnds.get(state).put(waitCommand, nextState);
+        stateEndOwners.put(waitCommand, subsystem);
     }
 
     /**
      * Add an end condition for a state.
      * When the condition is true, the statemachine will transition from the state to the wanted state.
+     * @param subsystem The subsystem this belongs to.
      * @param state The state this end condition applies to.
      * @param condition An end condition which when equals true will transition to the state.
      * @param nextState The state to transition to when command finishes.
      */
-    public void addStateEnd(StateEnum state, BooleanSupplier condition, StateEnum nextState) {
-        stateEnds.get(state).put(Commands.waitUntil(condition), nextState);
+    public void addStateEnd(SubsystemBase subsystem, StateEnum state, BooleanSupplier condition, StateEnum nextState) {
+        addStateEnd(subsystem, state, Commands.waitUntil(condition), nextState);
     }
 
 
     /**
      * Add an end condition for a state.
      * When enough time passed since transitioning to this start, the statemachine will transition from the state to the wanted state.
+     * @param subsystem The subsystem this belongs to.
      * @param state The state this end condition applies to.
      * @param time Amount of time to wait before transition.
      * @param nextState The state to transition to when command finishes.
      */
-    public void addStateEnd(StateEnum state, Time time, StateEnum nextState) {
-        stateEnds.get(state).put(Commands.waitTime(time), nextState);
+    public void addStateEnd(SubsystemBase subsystem, StateEnum state, Time time, StateEnum nextState) {
+        addStateEnd(subsystem, state, Commands.waitTime(time), nextState);
     }
 
     /**
@@ -552,10 +600,12 @@ public class StateMachineBase<StateEnum extends Enum<StateEnum>> extends Subsyst
      * The command starts when a transition to the state starts, and is cancelled when a transition to another state starts.
      * If the command finished early it will NOT be run again in a loop.
      * Calling it again for the same state adds another command that runs in parallel.
+     * @param subsystem The subsystem this belongs to.
      * @param state The state to set its command
      * @param command The command of the state
      */
-    public void addStateCommand(StateEnum state, Command command) {
+    public void addStateCommand(SubsystemBase subsystem, StateEnum state, Command command) {
+        statesOf(subsystem).add(state);
         stateCommands.merge(state, command, (first, second) -> Commands.parallel(first, second));
     }
 
@@ -563,32 +613,36 @@ public class StateMachineBase<StateEnum extends Enum<StateEnum>> extends Subsyst
      * Set how to know the hardware reached a state. Until the condition is true the machine is still transitioning.
      * Compare measured values to this state's own targets, not to whatever goal the controller currently has.
      * Calling it again for the same state adds a condition: all of them have to be true.
+     * @param subsystem The subsystem this belongs to.
      * @param state The state.
      * @param condition True when the hardware is at the state.
      */
-    public void addAtState(StateEnum state, BooleanSupplier condition) {
-        atStateConditions.merge(state, condition,
+    public void addAtState(SubsystemBase subsystem, StateEnum state, BooleanSupplier condition) {
+        statesOf(subsystem);
+        atStateConditions.computeIfAbsent(state, key -> new LinkedHashMap<>()).merge(subsystem, condition,
             (first, second) -> () -> first.getAsBoolean() && second.getAsBoolean());
     }
 
     /**
      * Set a state command that is an action with an end (for example: pump 3 times).
      * The state counts as reached only when the command finishes.
+     * @param subsystem The subsystem this belongs to.
      * @param state The state.
      * @param command The command of the state, must finish by itself.
      */
-    public void addStateAction(StateEnum state, Command command) {
+    public void addStateAction(SubsystemBase subsystem, StateEnum state, Command command) {
         boolean[] done = { false };
-        addStateCommand(state, Commands.sequence(
+        addStateCommand(subsystem, state, Commands.sequence(
             Commands.runOnce(() -> done[0] = false),
             command,
             Commands.runOnce(() -> done[0] = true)
         ));
-        addAtState(state, () -> done[0]);
+        addAtState(subsystem, state, () -> done[0]);
     }
 
     /**
-     * Prints the statemachine graph including states and edges to the console.
+     * Prints the states and edges to the console, and the states each subsystem has no command for.
+     * Call it after all the subsystems were created.
      */
     public void printGraph() {
         System.out.println("---------------" + getName() + " Graph---------------");
@@ -605,6 +659,11 @@ public class StateMachineBase<StateEnum extends Enum<StateEnum>> extends Subsyst
                 }
             }
             System.out.println();
+        }
+        for (SubsystemBase subsystem : subsystems.keySet()) {
+            Set<StateEnum> missing = statesWithoutCommand(subsystem);
+            if (!missing.isEmpty())
+                System.out.println(subsystem.getName() + " has no state command for " + missing);
         }
         System.out.println("---------------" + getName() + " Graph---------------");
     }

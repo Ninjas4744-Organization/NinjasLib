@@ -7,7 +7,7 @@ sharing, rather than any single subsystem depending on a large command framework
 
 Behaves like WPILib's `SequentialCommandGroup`, with one difference: once finished, `isFinished()`
 keeps returning `true` forever instead of only until the group is re-run. This is what
-[`StateMachineBase.addStateEnd`](state-machine.md) expects, since it polls `isFinished()` once per
+[`StateMachine.addStateEnd`](state-machine.md) expects, since it polls `isFinished()` once per
 loop and needs a stable answer instead of one that could flip back to `false`.
 
 ```java
@@ -24,7 +24,7 @@ machine rather than the normal command scheduler flow.
 
 Not itself a `Command` — a small slot that holds at most one running command, automatically
 cancelling whatever was running when you assign a new one. This is what
-[`StateMachineBase`](state-machine.md) uses internally for `addStateCommand`, but it's equally useful
+[`StateMachine`](state-machine.md) uses internally for `addStateCommand`, but it's equally useful
 any time you need "run this task for now, but starting a new one should cancel the old one":
 
 ```java
