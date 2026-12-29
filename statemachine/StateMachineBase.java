@@ -36,8 +36,9 @@ import java.util.function.BooleanSupplier;
  * Drive it with {@link #changeState} or {@link #changeStateForce} (one edge), {@link #runStatesPath} (several
  * edges), {@link #forceState} (ignore the graph) or {@link #assumeState} (only set where the robot is).
  * <p>
- * Either extend it and override {@link #define()}, or create it directly and add edges and states from outside
- * (see {@link StateSubsystem}). Several subsystems can add a command, a condition and ends to the same state.
+ * There is one state machine for the whole robot, reached with {@link #getInstance}. Define its edges and states
+ * from outside (see {@link StateSubsystem}). Several subsystems can add a command, a condition and ends to the
+ * same state.
  * <p>
  * The starting state is only a label: its state command and state ends don't start until the machine enters a
  * state through a transition or {@link #forceState}. Start in a state that means "not known yet".
@@ -50,6 +51,7 @@ import java.util.function.BooleanSupplier;
  */
 public class StateMachineBase<StateEnum extends Enum<StateEnum>> extends SubsystemBase {
     private static final double kStuckWarningSeconds = 5;
+    private static StateMachineBase<?> instance;
 
     private StateEnum currentState;
     private StateEnum targetState;
@@ -69,17 +71,35 @@ public class StateMachineBase<StateEnum extends Enum<StateEnum>> extends Subsyst
     private List<StateEnum> currentPath;
     private final BFSShortestPath<StateEnum, DefaultEdge> bfs;
 
-    private final String logPrefix;
+    private final String logPrefix = "Subsystems";
 
     /**
-     * Creates a new StateMachineBase, initializes the graph with all enum states as vertices, and calls {@link #define()}.
+     * Returns the state machine of the robot. There is only one, like WPILib's {@code CommandScheduler}:
+     * the first call creates it and every later call returns the same one.
+     * <p>
+     * It starts with all the states of the enum and no edges, in the first state of the enum.
      *
-     * @param states The enum class representing all possible states of this state machine.
-     * @param startingState The state the machine is in when created. Nothing runs for it until it is entered.
-     * @param logPrefix The first part of this machine's log keys.
+     * @param states The enum class listing all states of the robot. The same one on every call.
+     * @return The state machine.
+     * @throws IllegalStateException If the state machine was created with another enum.
      */
-    public StateMachineBase(Class<StateEnum> states, StateEnum startingState, String logPrefix) {
-        this.logPrefix = logPrefix;
+    @SuppressWarnings("unchecked")
+    public static <S extends Enum<S>> StateMachineBase<S> getInstance(Class<S> states) {
+        if (instance == null)
+            instance = new StateMachineBase<>(states);
+        else if (instance.stateEnumClass != states)
+            throw new IllegalStateException("The state machine was created with "
+                + instance.stateEnumClass.getSimpleName() + ", not " + states.getSimpleName());
+
+        return (StateMachineBase<S>) instance;
+    }
+
+    /** For tests of the library only: the next {@link #getInstance} creates a new state machine. */
+    static void resetInstance() {
+        instance = null;
+    }
+
+    private StateMachineBase(Class<StateEnum> states) {
         graph = new SimpleDirectedGraph<>(DefaultEdge.class);
 
         stateEnds = new HashMap<>();
@@ -95,47 +115,7 @@ public class StateMachineBase<StateEnum extends Enum<StateEnum>> extends Subsyst
 
         bfs = new BFSShortestPath<>(graph);
 
-        currentState = startingState;
-
-        define();
-        if (!graph.edgeSet().isEmpty())
-            printGraph();
-    }
-
-    private static StateMachineBase<?> shared;
-
-    /**
-     * Creates the one shared state machine of the robot, for code that reaches it through {@link #getShared(Class)}.
-     * Call it once. Machines created with the constructor are separate and not affected.
-     * <p>
-     * The shared machine starts empty: add its edges and states before using it.
-     *
-     * @param states The enum class representing all possible states of the machine.
-     * @param startingState The state the machine is in when created.
-     * @param logPrefix The first part of this machine's log keys.
-     * @return The new shared state machine.
-     * @throws IllegalStateException If the shared state machine was already created.
-     */
-    public static <S extends Enum<S>> StateMachineBase<S> createShared(Class<S> states, S startingState, String logPrefix) {
-        if (shared != null)
-            throw new IllegalStateException("The shared state machine was already created");
-
-        StateMachineBase<S> machine = new StateMachineBase<>(states, startingState, logPrefix);
-        shared = machine;
-        return machine;
-    }
-
-    /**
-     * @param states The enum class the shared state machine was created with.
-     * @return The shared state machine.
-     * @throws IllegalStateException If it wasn't created yet, or was created with another enum.
-     */
-    @SuppressWarnings("unchecked")
-    public static <S extends Enum<S>> StateMachineBase<S> getShared(Class<S> states) {
-        if (shared == null || shared.stateEnumClass != states)
-            throw new IllegalStateException("No shared state machine for " + states.getSimpleName());
-
-        return (StateMachineBase<S>) shared;
+        currentState = states.getEnumConstants()[0];
     }
 
     /**
@@ -431,16 +411,6 @@ public class StateMachineBase<StateEnum extends Enum<StateEnum>> extends Subsyst
     public List<StateEnum> getCurrentPath() {
         return currentPath;
     }
-
-    /**
-     * Set in this function the graph's edges, the state commands, the at-state conditions and the state ends.
-     *
-     * @see #addEdge(Enum, Enum)
-     * @see #addStateCommand(Enum, Command)
-     * @see #addAtState(Enum, BooleanSupplier)
-     * @see #addStateEnd(Enum, StateEndCommand, Enum)
-     */
-    protected void define() {}
 
     /**
      * Allow a transition from the start state to the end state.
