@@ -234,7 +234,7 @@ Writing new tests:
 - Code that depends on time (`SlewRateLimiter`, `waitTime`, pose estimation) should run on a paused clock: `SimSupport.pauseTime()` in `@BeforeEach`, `SimSupport.stepTime(0.02)` once per simulated loop, `SimSupport.resumeTime()` in `@AfterEach`. Step once after building a `Swerve`: with zero time passed, its infinite default rate limits compute NaN.
 - Singletons (`Swerve`, `RobotPose`, `SwerveController`) outlive a test: set them in `@BeforeEach` and `setInstance(null)` in `@AfterEach`. Build fresh `SwerveConstants` per test (`SwerveTestConstants.swerve()`), since `Swerve.periodic()` changes them.
 - The `CommandScheduler` is shared too: call `SimSupport.resetScheduler()` before and after each test, and `SimSupport.runScheduler()` for each robot loop.
-- A `StateMachineBase` subclass's `define()` runs inside the base constructor, before the subclass's own fields are set. In tests, pass the definition through a static field (see `StateMachineBaseTest.TestMachine`).
+- `StateMachineBase` is a singleton: call the package-private `StateMachineBase.resetInstance()` before building the machine in a test.
 - `SwerveModuleIOSim` drive closed loop uses only P/I/D (no feedforward), so tests use open loop with `maxSpeed` set to the simulated motor's free speed (`SwerveTestConstants.MAX_SPEED`), which makes commanded speeds exact.
 - A test that shows a known library bug goes in with `@Disabled("Library bug: ...")` explaining the bug and the fix. Remove the annotation once the bug is fixed.
 

@@ -76,8 +76,7 @@ public class Shooter extends SubsystemBase implements StateSubsystem<RobotStates
 public class RobotContainer {
     private final Intake intake = new Intake();
     private final Shooter shooter = new Shooter();
-    private final StateMachineBase<RobotStates> machine =
-        new StateMachineBase<>(RobotStates.class, RobotStates.UNKNOWN, "Subsystems");
+    private final StateMachineBase<RobotStates> machine = StateMachineBase.getInstance(RobotStates.class);
 
     public RobotContainer() {
         machine.setName("Robot"); // part of the log keys
@@ -103,53 +102,15 @@ public class RobotContainer {
 - **כל** תנאי ההגעה שלהן צריכים להתקיים כדי להגיע למצב,
 - כל אחד מסופי המצב שלהן נבדק.
 
-### תת־מערכת אחת עם מכונה משלה
-
-יורשים מהמחלקה ודורסים את `define()`:
-
-```java
-public class Indexer extends StateMachineBase<Indexer.State> {
-    public enum State { UNKNOWN, IDLE, FEEDING }
-
-    public Indexer() {
-        super(State.class, State.UNKNOWN, "Subsystems");
-    }
-
-    @Override
-    protected void define() {
-        addEdge(State.UNKNOWN, State.IDLE);
-        addEdge(State.IDLE, State.FEEDING);
-        addEdge(State.FEEDING, State.IDLE);
-
-        addStateCommand(State.IDLE, Commands.runOnce(() -> setPercent(0)));
-        addStateCommand(State.FEEDING, Commands.runOnce(() -> setPercent(1)));
-        addStateEnd(State.FEEDING, () -> !hasPiece(), State.IDLE);
-    }
-
-    @Override
-    public void periodic() {
-        // read your sensors first
-        super.periodic();
-    }
-}
-```
-
-!!! note "`define()` רצה בתוך הבנאי של מחלקת הבסיס"
-    השדות של המחלקה שלכם עוד לא מאותחלים כש־`define()` רצה. אל תקראו אותם שם ישירות (בתוך lambda שרצה
-    אחר כך זה בסדר), וצרו לפני המכונה כל מה ש־`define()` צריכה.
-
 ## כל הפונקציות
 
 ### יצירה
 
 | פונקציה | מה היא עושה |
 |---|---|
-| `StateMachineBase(states, startingState, logPrefix)` | יוצרת את הגרף עם כל ערכי ה־enum כמצבים, ואז קוראת ל־`define()`. מצב ההתחלה הוא רק תווית: שום דבר לא רץ עבורו עד שנכנסים אליו. |
-| `createShared(states, startingState, logPrefix)` | סטטית. יוצרת את המכונה המשותפת היחידה של הרובוט. קריאה שנייה זורקת חריגה. |
-| `getShared(states)` | סטטית. מחזירה את המכונה המשותפת. זורקת חריגה אם לא נוצרה, או אם נוצרה עם enum אחר. |
-| `define()` | דורסים כדי לבנות את הגרף. כברירת מחדל לא עושה כלום. |
+| `getInstance(states)` | סטטית. מחזירה את מכונת המצבים היחידה של הרובוט, כמו `CommandScheduler`. הקריאה הראשונה יוצרת אותה עם כל ערכי ה־enum כמצבים. הבנאי פרטי. |
 | `defineStates(machine)` | המתודה היחידה של `StateSubsystem`: הוספת הפקודות, התנאים וסופי המצב של תת־המערכת. |
-| `printGraph()` | מדפיסה כל מצב והקשתות שלו. רצה לבד אחרי `define()` אם היא הוסיפה קשתות. |
+| `printGraph()` | מדפיסה כל מצב והקשתות שלו.|
 
 ### קשתות
 

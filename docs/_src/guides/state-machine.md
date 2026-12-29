@@ -78,8 +78,7 @@ public class Shooter extends SubsystemBase implements StateSubsystem<RobotStates
 public class RobotContainer {
     private final Intake intake = new Intake();
     private final Shooter shooter = new Shooter();
-    private final StateMachineBase<RobotStates> machine =
-        new StateMachineBase<>(RobotStates.class, RobotStates.UNKNOWN, "Subsystems");
+    private final StateMachineBase<RobotStates> machine = StateMachineBase.getInstance(RobotStates.class);
 
     public RobotContainer() {
         machine.setName("Robot"); // part of the log keys
@@ -105,53 +104,15 @@ When several subsystems use the same state:
 - **all** their at-state conditions must be true before the state is reached,
 - each of their state ends is checked.
 
-### One subsystem, its own machine
-
-Extend the class and override `define()`:
-
-```java
-public class Indexer extends StateMachineBase<Indexer.State> {
-    public enum State { UNKNOWN, IDLE, FEEDING }
-
-    public Indexer() {
-        super(State.class, State.UNKNOWN, "Subsystems");
-    }
-
-    @Override
-    protected void define() {
-        addEdge(State.UNKNOWN, State.IDLE);
-        addEdge(State.IDLE, State.FEEDING);
-        addEdge(State.FEEDING, State.IDLE);
-
-        addStateCommand(State.IDLE, Commands.runOnce(() -> setPercent(0)));
-        addStateCommand(State.FEEDING, Commands.runOnce(() -> setPercent(1)));
-        addStateEnd(State.FEEDING, () -> !hasPiece(), State.IDLE);
-    }
-
-    @Override
-    public void periodic() {
-        // read your sensors first
-        super.periodic();
-    }
-}
-```
-
-!!! note "`define()` runs inside the base constructor"
-    Your class's fields are not set yet when `define()` runs. Don't read them there directly (inside a
-    lambda that runs later is fine), and create anything `define()` needs before the machine.
-
 ## Function reference
 
 ### Creating
 
 | Function | What it does |
 |---|---|
-| `StateMachineBase(states, startingState, logPrefix)` | Creates the graph with every enum value as a state, then calls `define()`. The starting state is only a label: nothing runs for it until it is entered. |
-| `createShared(states, startingState, logPrefix)` | Static. Creates the one shared machine of the robot. A second call throws. |
-| `getShared(states)` | Static. Returns the shared machine. Throws if it wasn't created, or was created with another enum. |
-| `define()` | Override to build the graph. Does nothing by default. |
+| `getInstance(states)` | Static. Returns the one state machine of the robot, like `CommandScheduler`. The first call creates it, with every enum value as a state and the first one as the starting state. The constructor is private. |
 | `defineStates(machine)` | `StateSubsystem`'s single method: add the subsystem's commands, conditions and ends. |
-| `printGraph()` | Prints every state and its edges. Runs by itself after `define()` if it added edges. |
+| `printGraph()` | Prints every state and its edges. |
 
 ### Edges
 
