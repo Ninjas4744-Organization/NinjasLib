@@ -5,8 +5,8 @@ state may follow which, and each state says what the hardware does in it.
 
 | Class | What it is |
 |---|---|
-| `StateMachineBase<S>` | The state machine: the graph, the states' logic and the transitions. A `SubsystemBase`. |
-| `StateSubsystem<S>` | Interface for a subsystem that adds its own logic to a shared machine. |
+| `StateMachine` | The state machine of the robot, used through static methods like `CommandScheduler`. Nothing to create. |
+| `StateSubsystem<S>` | Base class of a subsystem that says what it does in the states. Extend it instead of `SubsystemBase`. |
 | `StateEndCommand` | A sequence of waits, used as the condition for leaving a state. See [Commands](commands.md). |
 | `BackgroundCommand` | The slot the machine uses to run the current state command. See [Commands](commands.md). |
 
@@ -35,6 +35,55 @@ stateDiagram-v2
     SHOOT --> IDLE: after 1 s
 ```
 
+## Architecture
+
+There is **one state machine** for the whole robot. Three places talk to it, and each has one job:
+
+```mermaid
+flowchart TD
+    States["<b>States</b><br/>enum: the states of the whole robot"]
+    RC["<b>RobotContainer</b><br/>defineEdges()"]
+    TR["<b>Triggers, autonomous</b>"]
+    subgraph SUB["Subsystems: each extends StateSubsystem&lt;States&gt;"]
+        S1["<b>IntakeRail</b>"]
+        S2["<b>Shooter</b>"]
+        S3["<b>Indexer, ...</b>"]
+    end
+    SM["<b>StateMachine</b><br/>static methods, the only entry point"]
+    B["<b>StateMachineBase</b><br/>the one instance: graph, conditions, transitions"]
+    BG["<b>BackgroundCommand</b><br/>runs the commands of the current state"]
+    HW["<b>Motors and sensors</b>"]
+
+    States -.->|names the states| SM
+    RC -->|edges| SM
+    TR -->|changeState| SM
+    SUB -->|state commands, at-states, state ends| SM
+    SM --> B
+    B --> BG
+    BG -->|all subsystems in parallel| HW
+```
+
+| Part | Its job | What it must not do |
+|---|---|---|
+| `States` | Lists the states of the whole robot | |
+| `RobotContainer` | Defines the edges: which state may follow which | Say what a subsystem does |
+| Each subsystem | Says what **it** does in each state, and how to know it got there | Define edges |
+| Triggers, autonomous | Ask for a state | Move hardware directly |
+| `StateMachine` | Passes every call to the one `StateMachineBase` | |
+| `StateMachineBase` | Holds the graph and runs the transitions. Internal to the library. | |
+
+### Who does what
+
+`StateSubsystem` adds everything under the subsystem that called it, so the machine knows which subsystem each
+command, condition and end belongs to:
+
+- **Stuck transitions name the subsystem:** `Still not at RESET after 5.0 seconds: waiting for IntakeRail`.
+- **State ends name who caused them:** `State end condition HUB -> UNJAM_HUB (Accelerator)`.
+- **`printGraph()` lists the states a subsystem has no command for.** Sometimes that is on purpose.
+- **The log has the at-state of each subsystem** in `At State/<subsystem>`, and `Waiting For`.
+
+The state is still shared: the robot reaches it only when **every** subsystem did.
+
 ## How a transition works
 
 `changeState(B)` while in `A`:
@@ -50,26 +99,24 @@ A transition that takes more than 5 seconds reports a Driver Station warning. It
 
 ## Defining a state machine
 
-### One machine, several subsystems
-
-This is the recommended shape when states describe the whole robot. The **edges are in one place**, and
-**each subsystem says what it does** in every state.
+The **edges are in one place**, and **each subsystem says in its constructor what it does** in every state.
 
 ```java
-public enum RobotStates { UNKNOWN, IDLE, INTAKE, PREPARE, SHOOT }
+public enum States { UNKNOWN, IDLE, INTAKE, PREPARE, SHOOT }
 ```
 
 ```java
-public class Shooter extends SubsystemBase implements StateSubsystem<RobotStates> {
-    @Override
-    public void defineStates(StateMachineBase<RobotStates> machine) {
-        machine.addStateCommand(IDLE, stopCmd());
-        machine.addStateCommand(INTAKE, stopCmd());
-        machine.addStateCommand(PREPARE, spinUpCmd());
-        machine.addStateCommand(SHOOT, spinUpCmd());
+public class Shooter extends StateSubsystem<States> {
+    public Shooter() {
+        addStateCommand(IDLE, stopCmd());
+        addStateCommand(INTAKE, stopCmd());
+        addStateCommand(PREPARE, spinUpCmd());
+        addStateCommand(SHOOT, spinUpCmd());
 
-        machine.addStateEnd(PREPARE, this::atSpeed, SHOOT);
-        machine.addStateEnd(SHOOT, Seconds.of(1), IDLE);
+        addAtState(PREPARE, this::atSpeed);
+
+        addStateEnd(PREPARE, () -> true, SHOOT); // as soon as PREPARE is reached
+        addStateEnd(SHOOT, Seconds.of(1), IDLE);
     }
 }
 ```
@@ -78,24 +125,25 @@ public class Shooter extends SubsystemBase implements StateSubsystem<RobotStates
 public class RobotContainer {
     private final Intake intake = new Intake();
     private final Shooter shooter = new Shooter();
-    private final StateMachineBase<RobotStates> machine = StateMachineBase.getInstance(RobotStates.class);
 
     public RobotContainer() {
-        machine.setName("Robot"); // part of the log keys
+        defineEdges();
+        StateMachine.printGraph();
+    }
 
-        machine.addEdge(UNKNOWN, IDLE);
-        machine.addEdge(IDLE, INTAKE);
-        machine.addEdge(INTAKE, IDLE);
-        machine.addEdge(IDLE, PREPARE);
-        machine.addEdge(PREPARE, SHOOT);
-        machine.addEdge(SHOOT, IDLE);
-
-        List.<StateSubsystem<RobotStates>>of(intake, shooter)
-            .forEach(subsystem -> subsystem.defineStates(machine));
-
-        machine.printGraph();
+    private static void defineEdges() {
+        StateMachine.addEdge(UNKNOWN, IDLE);
+        StateMachine.addBiEdge(IDLE, INTAKE);
+        StateMachine.addEdge(IDLE, PREPARE);
+        StateMachine.addEdge(PREPARE, SHOOT);
+        StateMachine.addEdge(SHOOT, IDLE);
     }
 }
+```
+
+```java
+// anywhere, for example in the triggers
+controller.R1().onTrue(StateMachine.changeStateCommand(INTAKE));
 ```
 
 When several subsystems use the same state:
@@ -110,9 +158,12 @@ When several subsystems use the same state:
 
 | Function | What it does |
 |---|---|
-| `getInstance(states)` | Static. Returns the one state machine of the robot, like `CommandScheduler`. The first call creates it, with every enum value as a state and the first one as the starting state. The constructor is private. |
-| `defineStates(machine)` | `StateSubsystem`'s single method: add the subsystem's commands, conditions and ends. |
-| `printGraph()` | Prints every state and its edges. |
+| `extends StateSubsystem<States>` | Gives the subsystem `addStateCommand`, `addAtState`, `addStateAction` and `addStateEnd`. |
+| `printGraph()` | Prints every state and its edges, and the states each subsystem has no command for. Call it after all the subsystems were created. |
+
+The machine is created by the first call that names a state, and starts in the first value of the enum. Every
+enum value is a state, and two enums can't be used. Methods that don't name a state, such as
+`getCurrentState()`, throw if the machine wasn't created yet.
 
 ### Edges
 
@@ -126,6 +177,9 @@ When several subsystems use the same state:
 | `addBiEdge(first, second)` | Both directions between the two. Each side can be a state or a `List`; states in one list are not connected to each other. |
 
 ### State logic
+
+Inside a subsystem call them directly. From outside, pass the subsystem first:
+`StateMachine.addAtState(subsystem, state, condition)`.
 
 | Function | What it does |
 |---|---|
@@ -153,7 +207,7 @@ If two ends of one state are true in the same loop, which one wins is not define
 | `forceStateCommand(state)` | `forceState` as an instant command. |
 
 The instant commands finish immediately. To wait for a state, add
-`Commands.waitUntil(() -> machine.isInStates(SHOOT))`.
+`Commands.waitUntil(() -> StateMachine.isInStates(SHOOT))`.
 
 ### Reading the state
 
@@ -168,10 +222,9 @@ The instant commands finish immediately. To wait for a state, add
 | `isRunningPath()` | Whether a path has more steps waiting. |
 | `getPathTarget()` | The last state of the path, or `null`. |
 | `getCurrentPath()` | The steps still waiting, or `null`. |
-| `periodic()` | Checks ends and arrival, and logs. Runs by itself; if you override it, call `super.periodic()`. |
 
-Log keys are `<logPrefix>/<name>/State Machine/...`: `Is Transitioning`, `Current State`, `Target State`
-and `Path States`.
+Log keys are `Subsystems/Robot/State Machine/...`: `Is Transitioning`, `Current State`, `Target State`,
+`Path States`, `Waiting For` and `At State/<subsystem>`.
 
 ## Best practices
 
@@ -183,7 +236,7 @@ that was told to run keeps running. A state that needs it stopped must say so. A
 no `default` makes the compiler check that you handled every state:
 
 ```java
-private Command commandFor(RobotStates state) {
+private Command commandFor(States state) {
     return switch (state) {
         case UNKNOWN -> Commands.none();
         case IDLE, INTAKE -> stopCmd();
@@ -191,8 +244,8 @@ private Command commandFor(RobotStates state) {
     };
 }
 
-for (RobotStates state : RobotStates.values())
-    machine.addStateCommand(state, commandFor(state));
+for (States state : States.values())
+    addStateCommand(state, commandFor(state));
 ```
 
 **Create a new command on every call.** Write `stopCmd()` as a method that returns a new command. A command
@@ -208,7 +261,7 @@ Reset counters and timers when the command starts.
 still refer to the previous goal.
 
 ```java
-machine.addAtState(CLOSED, () -> Math.abs(getPosition() - kClosed) < kTolerance);
+addAtState(CLOSED, () -> Math.abs(getPosition() - kClosed) < kTolerance);
 ```
 
 **Only wait in state ends.** A state end decides *when to leave*. Moving hardware belongs in the state command.
@@ -231,7 +284,7 @@ let triggers call them.
 | Problem | Usual reason |
 |---|---|
 | `changeState` does nothing | No edge from the current state, or the machine is still transitioning |
-| Stuck transitioning, warning after 5 s | An at-state condition never becomes true |
+| Stuck transitioning, warning after 5 s | An at-state condition never becomes true. The warning names the subsystem |
 | A state end never fires | No edge to its next state, or the state wasn't reached yet |
 | The starting state does nothing | Its command only runs after the state is entered |
 | `IllegalArgumentException` about requirements | Two commands of one state require the same subsystem |

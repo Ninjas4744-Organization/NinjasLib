@@ -36,7 +36,7 @@ NinjasLib מופצת כקוד מקור, לא כחבילת Maven - מוסיפים
 
     ```groovy
     dependencies {
-        implementation 'org.jgrapht:jgrapht-core:1.5.2' // בשימוש ב-StateMachineBase
+        implementation 'org.jgrapht:jgrapht-core:1.5.2' // בשימוש ב-StateMachine
     }
     ```
 
@@ -59,10 +59,9 @@ NinjasLib לא כופה מבנה פרויקט - אתם עדיין כותבים �
 המצבים של הרובוט דרך `StateSubsystem`:
 
 ```java
-public enum RobotStates { UNKNOWN, DRIVER, AUTO }
+public enum States { UNKNOWN, DRIVER, AUTO }
 
-public class SwerveSubsystem extends SubsystemBase implements StateSubsystem<RobotStates> {
-
+public class SwerveSubsystem extends StateSubsystem<States> {
     private final DoubleSupplier driverLeftX, driverLeftY, driverRightX, driverRightY;
     private SwerveSpeeds autoInput = new SwerveSpeeds();
 
@@ -77,15 +76,12 @@ public class SwerveSubsystem extends SubsystemBase implements StateSubsystem<Rob
         Swerve.setInstance(new Swerve(SubsystemConstants.kSwerve));
         SwerveController.setInstance(new SwerveController(SubsystemConstants.kSwerveController));
         SwerveController.get().setChannel("Driver");
-    }
 
-    @Override
-    public void defineStates(StateMachineBase<RobotStates> machine) {
         // While in a mode, claim the channel and keep feeding SwerveController.
-        machine.addStateCommand(RobotStates.DRIVER, Commands.sequence(
+        addStateCommand(States.DRIVER, Commands.sequence(
             Commands.runOnce(() -> SwerveController.get().setChannel("Driver")),
             Commands.run(() -> SwerveController.get().setControl(getDriverInput(), "Driver"))));
-        machine.addStateCommand(RobotStates.AUTO, Commands.sequence(
+        addStateCommand(States.AUTO, Commands.sequence(
             Commands.runOnce(() -> SwerveController.get().setChannel("Auto")),
             Commands.run(() -> SwerveController.get().setControl(autoInput, "Auto"))));
     }
@@ -109,13 +105,11 @@ public class SwerveSubsystem extends SubsystemBase implements StateSubsystem<Rob
 
 ```java
 // RobotContainer
-StateMachineBase<RobotStates> machine = StateMachineBase.getInstance(RobotStates.class);
-machine.addOmniEdge(RobotStates.DRIVER);
-machine.addOmniEdge(RobotStates.AUTO);
-swerveSubsystem.defineStates(machine);
+StateMachine.addOmniEdge(States.DRIVER);
+StateMachine.addOmniEdge(States.AUTO);
 ```
 
-קראו ל־`machine.changeStateForce(RobotStates.DRIVER)` ב־`teleopInit()` ול־`machine.changeStateForce(RobotStates.AUTO)`
+קראו ל־`StateMachine.changeStateForce(States.DRIVER)` ב־`teleopInit()` ול־`StateMachine.changeStateForce(States.AUTO)`
 ב־`autonomousInit()`. זו גרסה מקוצרת בכוונה: ראו [מכונות מצבים](guides/state-machine.md) להסבר על מצבים,
 קשתות ופקודות מצב, ואת [שילדת סוורב](guides/swerve.md) לכל מה ש־`Swerve`/`SwerveController` מציעים. כל
 המצבים חולקים את שער הערוצים של `SwerveController`, כך שבדיוק אחד מהם נוהג בכל רגע.
