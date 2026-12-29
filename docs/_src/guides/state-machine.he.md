@@ -145,6 +145,8 @@ public class Indexer extends StateMachineBase<Indexer.State> {
 | פונקציה | מה היא עושה |
 |---|---|
 | `StateMachineBase(states, startingState, logPrefix)` | יוצרת את הגרף עם כל ערכי ה־enum כמצבים, ואז קוראת ל־`define()`. מצב ההתחלה הוא רק תווית: שום דבר לא רץ עבורו עד שנכנסים אליו. |
+| `createShared(states, startingState, logPrefix)` | סטטית. יוצרת את המכונה המשותפת היחידה של הרובוט. קריאה שנייה זורקת חריגה. |
+| `getShared(states)` | סטטית. מחזירה את המכונה המשותפת. זורקת חריגה אם לא נוצרה, או אם נוצרה עם enum אחר. |
 | `define()` | דורסים כדי לבנות את הגרף. כברירת מחדל לא עושה כלום. |
 | `defineStates(machine)` | המתודה היחידה של `StateSubsystem`: הוספת הפקודות, התנאים וסופי המצב של תת־המערכת. |
 | `printGraph()` | מדפיסה כל מצב והקשתות שלו. רצה לבד אחרי `define()` אם היא הוסיפה קשתות. |
