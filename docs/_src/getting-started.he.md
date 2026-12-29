@@ -55,20 +55,19 @@ NinjasLib לא כופה מבנה פרויקט - אתם עדיין כותבים �
 שתי תת-מערכות עולות כמעט בכל רובוט מבוסס NinjasLib: תת-מערכת הינע שעוטפת את
 `Swerve`/`SwerveController`, ותת-מערכת ראייה שעוטפת את `Vision`. הראשונה היא באופן טבעי
 [מכונת מצבים](guides/state-machine.md) - נהיגה פירושה להיות במדויק ב"מצב" אחד בכל רגע (בשליטת נהג,
-עוקב אחר מסלול אוטונומי, מכוון למטרה, ...) - אז היא נבנית כ-`StateMachineBase` במקום
-`SubsystemBase` פשוטה:
+עוקב אחר מסלול אוטונומי, מכוון למטרה, ...) - אז היא משתתפת במכונת
+המצבים של הרובוט דרך `StateSubsystem`:
 
 ```java
-public class SwerveSubsystem extends StateMachineBase<SwerveSubsystem.SwerveState> {
-    public enum SwerveState { UNKNOWN, DRIVER, AUTO }
+public enum RobotStates { UNKNOWN, DRIVER, AUTO }
+
+public class SwerveSubsystem extends SubsystemBase implements StateSubsystem<RobotStates> {
 
     private final DoubleSupplier driverLeftX, driverLeftY, driverRightX, driverRightY;
     private SwerveSpeeds autoInput = new SwerveSpeeds();
 
     public SwerveSubsystem(DoubleSupplier driverLeftX, DoubleSupplier driverLeftY,
                             DoubleSupplier driverRightX, DoubleSupplier driverRightY) {
-        super(SwerveState.class, SwerveState.UNKNOWN, "Subsystems");
-
         this.driverLeftX = driverLeftX;
         this.driverLeftY = driverLeftY;
         this.driverRightX = driverRightX;
@@ -81,16 +80,12 @@ public class SwerveSubsystem extends StateMachineBase<SwerveSubsystem.SwerveStat
     }
 
     @Override
-    protected void define() {
-        // Every mode can be entered from every other state.
-        addOmniEdge(SwerveState.DRIVER);
-        addOmniEdge(SwerveState.AUTO);
-
+    public void defineStates(StateMachineBase<RobotStates> machine) {
         // While in a mode, claim the channel and keep feeding SwerveController.
-        addStateCommand(SwerveState.DRIVER, Commands.sequence(
+        machine.addStateCommand(RobotStates.DRIVER, Commands.sequence(
             Commands.runOnce(() -> SwerveController.get().setChannel("Driver")),
             Commands.run(() -> SwerveController.get().setControl(getDriverInput(), "Driver"))));
-        addStateCommand(SwerveState.AUTO, Commands.sequence(
+        machine.addStateCommand(RobotStates.AUTO, Commands.sequence(
             Commands.runOnce(() -> SwerveController.get().setChannel("Auto")),
             Commands.run(() -> SwerveController.get().setControl(autoInput, "Auto"))));
     }
@@ -108,12 +103,19 @@ public class SwerveSubsystem extends StateMachineBase<SwerveSubsystem.SwerveStat
     @Override
     public void periodic() {
         SwerveController.get().periodic(); // מפעיל גם את Swerve.periodic(), שמזין את RobotPose
-        super.periodic();
     }
 }
 ```
 
-קראו ל־`changeStateForce(SwerveState.DRIVER)` ב־`teleopInit()` ול־`changeStateForce(SwerveState.AUTO)`
+```java
+// RobotContainer
+StateMachineBase<RobotStates> machine = StateMachineBase.getInstance(RobotStates.class);
+machine.addOmniEdge(RobotStates.DRIVER);
+machine.addOmniEdge(RobotStates.AUTO);
+swerveSubsystem.defineStates(machine);
+```
+
+קראו ל־`machine.changeStateForce(RobotStates.DRIVER)` ב־`teleopInit()` ול־`machine.changeStateForce(RobotStates.AUTO)`
 ב־`autonomousInit()`. זו גרסה מקוצרת בכוונה: ראו [מכונות מצבים](guides/state-machine.md) להסבר על מצבים,
 קשתות ופקודות מצב, ואת [שילדת סוורב](guides/swerve.md) לכל מה ש־`Swerve`/`SwerveController` מציעים. כל
 המצבים חולקים את שער הערוצים של `SwerveController`, כך שבדיוק אחד מהם נוהג בכל רגע.
