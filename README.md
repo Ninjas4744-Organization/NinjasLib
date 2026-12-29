@@ -150,6 +150,8 @@ public class Indexer extends StateMachineBase<Indexer.State> {
 | Function | What it does |
 |---|---|
 | `StateMachineBase(states)` | Creates the graph with every enum value as a state, then calls `define()`. The first enum value is the starting state. It is only a label: nothing runs for it until it is entered. |
+| `createShared(states)` | Static. Creates the one shared machine of the robot. A second call throws. |
+| `getShared(states)` | Static. Returns the shared machine. Throws if it wasn't created, or was created with another enum. |
 | `define()` | Override to build the graph. Does nothing by default. |
 | `defineStates(machine)` | `StateSubsystem`'s single method: add the subsystem's commands, conditions and ends. |
 | `printGraph()` | Prints every state and its edges. Runs by itself after `define()` if it added edges. |

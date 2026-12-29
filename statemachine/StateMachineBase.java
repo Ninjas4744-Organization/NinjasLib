@@ -85,6 +85,40 @@ public class StateMachineBase<StateEnum extends Enum<StateEnum>> extends Subsyst
             printGraph();
     }
 
+    private static StateMachineBase<?> shared;
+
+    /**
+     * Creates the one shared state machine of the robot, for code that reaches it through {@link #getShared(Class)}.
+     * Call it once. Machines created with the constructor are separate and not affected.
+     * <p>
+     * The shared machine starts empty: add its edges and states before using it.
+     *
+     * @param states The enum class representing all possible states of the machine.
+     * @return The new shared state machine.
+     * @throws IllegalStateException If the shared state machine was already created.
+     */
+    public static <S extends Enum<S>> StateMachineBase<S> createShared(Class<S> states) {
+        if (shared != null)
+            throw new IllegalStateException("The shared state machine was already created");
+
+        StateMachineBase<S> machine = new StateMachineBase<>(states);
+        shared = machine;
+        return machine;
+    }
+
+    /**
+     * @param states The enum class the shared state machine was created with.
+     * @return The shared state machine.
+     * @throws IllegalStateException If it wasn't created yet, or was created with another enum.
+     */
+    @SuppressWarnings("unchecked")
+    public static <S extends Enum<S>> StateMachineBase<S> getShared(Class<S> states) {
+        if (shared == null || shared.stateEnumClass != states)
+            throw new IllegalStateException("No shared state machine for " + states.getSimpleName());
+
+        return (StateMachineBase<S>) shared;
+    }
+
     /**
      * Called periodically. Checks state end conditions and whether the target state was reached,
      * then logs state machine data via AdvantageKit.
