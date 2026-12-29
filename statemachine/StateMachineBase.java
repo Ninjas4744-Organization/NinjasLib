@@ -149,6 +149,13 @@ class StateMachineBase<StateEnum extends Enum<StateEnum>> extends SubsystemBase 
             }
         }
 
+        // Publish a self-contained graph for dashboards, including isolated vertices.
+        Logger.recordOutput(getName() + "/State Machine/States",
+            graph.vertexSet().stream().map(Enum::name).sorted().toArray(String[]::new));
+        Logger.recordOutput(getName() + "/State Machine/Edges",
+            graph.edgeSet().stream()
+                .map(edge -> graph.getEdgeSource(edge).name() + ">" + graph.getEdgeTarget(edge).name())
+                .sorted().toArray(String[]::new));
         Logger.recordOutput(getName() + "/State Machine/Is Transitioning", isTransitioning());
         Logger.recordOutput(getName() + "/State Machine/Current State", getCurrentState());
         Logger.recordOutput(getName() + "/State Machine/Target State", getTargetState() == null ? "N/A" : getTargetState().name());
