@@ -33,11 +33,9 @@ import java.util.function.BooleanSupplier;
  * "transitioning" until B's at-state condition is true. B's command keeps running while the machine is in B.
  * States without an at-state condition are reached on the next loop.
  * <p>
- * There is one state machine for the whole robot, reached with {@link #getInstance}. Define its edges and states
- * from outside (see {@link StateSubsystem}). Several subsystems can add a command, a condition and ends to the
- * same state.
+ * The machine behind {@link StateMachine}, which is the way to use it.
  */
-public class StateMachineBase<StateEnum extends Enum<StateEnum>> extends SubsystemBase {
+class StateMachineBase<StateEnum extends Enum<StateEnum>> extends SubsystemBase {
     private static final double kStuckWarningSeconds = 5;
     private static StateMachineBase<?> instance;
 
@@ -80,12 +78,23 @@ public class StateMachineBase<StateEnum extends Enum<StateEnum>> extends Subsyst
         return (StateMachineBase<S>) instance;
     }
 
+    /** The created state machine, for calls that don't name a state. */
+    @SuppressWarnings("unchecked")
+    static <S extends Enum<S>> StateMachineBase<S> existing() {
+        if (instance == null)
+            throw new IllegalStateException("No state was added to the state machine yet");
+
+        return (StateMachineBase<S>) instance;
+    }
+
     /** For tests of the library only: the next {@link #getInstance} creates a new state machine. */
     static void resetInstance() {
         instance = null;
     }
 
     private StateMachineBase(Class<StateEnum> states) {
+        setName("Robot"); // part of the log keys
+
         graph = new SimpleDirectedGraph<>(DefaultEdge.class);
 
         stateEnds = new HashMap<>();
