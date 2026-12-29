@@ -33,11 +33,13 @@ import java.util.function.BooleanSupplier;
  * "transitioning" until B's at-state condition is true. B's command keeps running while the machine is in B.
  * States without an at-state condition are reached on the next loop.
  * <p>
- * Either extend it and override {@link #define()}, or create it directly and add edges and states from outside.
- * Several subsystems can add a command, a condition and ends to the same state.
+ * There is one state machine for the whole robot, reached with {@link #getInstance}. Define its edges and states
+ * from outside (see {@link StateSubsystem}). Several subsystems can add a command, a condition and ends to the
+ * same state.
  */
 public class StateMachineBase<StateEnum extends Enum<StateEnum>> extends SubsystemBase {
     private static final double kStuckWarningSeconds = 5;
+    private static StateMachineBase<?> instance;
 
     protected StateEnum currentState;
     private StateEnum targetState;
@@ -58,11 +60,32 @@ public class StateMachineBase<StateEnum extends Enum<StateEnum>> extends Subsyst
     private final BFSShortestPath<StateEnum, DefaultEdge> bfs;
 
     /**
-     * Creates a new StateMachineBase, initializes the graph with all enum states as vertices, starts at the first one, and calls {@link #define()}.
+     * Returns the state machine of the robot. There is only one, like WPILib's {@code CommandScheduler}:
+     * the first call creates it and every later call returns the same one.
+     * <p>
+     * It starts with all the states of the enum and no edges, in the first state of the enum.
      *
-     * @param states The enum class representing all possible states of this state machine.
+     * @param states The enum class listing all states of the robot. The same one on every call.
+     * @return The state machine.
+     * @throws IllegalStateException If the state machine was created with another enum.
      */
-    public StateMachineBase(Class<StateEnum> states) {
+    @SuppressWarnings("unchecked")
+    public static <S extends Enum<S>> StateMachineBase<S> getInstance(Class<S> states) {
+        if (instance == null)
+            instance = new StateMachineBase<>(states);
+        else if (instance.stateEnumClass != states)
+            throw new IllegalStateException("The state machine was created with "
+                + instance.stateEnumClass.getSimpleName() + ", not " + states.getSimpleName());
+
+        return (StateMachineBase<S>) instance;
+    }
+
+    /** For tests of the library only: the next {@link #getInstance} creates a new state machine. */
+    static void resetInstance() {
+        instance = null;
+    }
+
+    private StateMachineBase(Class<StateEnum> states) {
         graph = new SimpleDirectedGraph<>(DefaultEdge.class);
 
         stateEnds = new HashMap<>();
@@ -79,44 +102,6 @@ public class StateMachineBase<StateEnum extends Enum<StateEnum>> extends Subsyst
         bfs = new BFSShortestPath<>(graph);
 
         currentState = states.getEnumConstants()[0];
-
-        define();
-        if (!graph.edgeSet().isEmpty())
-            printGraph();
-    }
-
-    private static StateMachineBase<?> shared;
-
-    /**
-     * Creates the one shared state machine of the robot, for code that reaches it through {@link #getShared(Class)}.
-     * Call it once. Machines created with the constructor are separate and not affected.
-     * <p>
-     * The shared machine starts empty: add its edges and states before using it.
-     *
-     * @param states The enum class representing all possible states of the machine.
-     * @return The new shared state machine.
-     * @throws IllegalStateException If the shared state machine was already created.
-     */
-    public static <S extends Enum<S>> StateMachineBase<S> createShared(Class<S> states) {
-        if (shared != null)
-            throw new IllegalStateException("The shared state machine was already created");
-
-        StateMachineBase<S> machine = new StateMachineBase<>(states);
-        shared = machine;
-        return machine;
-    }
-
-    /**
-     * @param states The enum class the shared state machine was created with.
-     * @return The shared state machine.
-     * @throws IllegalStateException If it wasn't created yet, or was created with another enum.
-     */
-    @SuppressWarnings("unchecked")
-    public static <S extends Enum<S>> StateMachineBase<S> getShared(Class<S> states) {
-        if (shared == null || shared.stateEnumClass != states)
-            throw new IllegalStateException("No shared state machine for " + states.getSimpleName());
-
-        return (StateMachineBase<S>) shared;
     }
 
     /**
@@ -406,16 +391,6 @@ public class StateMachineBase<StateEnum extends Enum<StateEnum>> extends Subsyst
     public List<StateEnum> getCurrentPath() {
         return currentPath;
     }
-
-    /**
-     * Set in this function the graph's edges, the state commands, the at-state conditions and the state ends.
-     *
-     * @see #addEdge(Enum, Enum)
-     * @see #addStateCommand(Enum, Command)
-     * @see #addAtState(Enum, BooleanSupplier)
-     * @see #addStateEnd(Enum, StateEndCommand, Enum)
-     */
-    protected void define() {}
 
     /**
      * Allow a transition from the start state to the end state.
