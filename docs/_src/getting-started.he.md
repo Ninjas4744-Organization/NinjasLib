@@ -166,8 +166,7 @@ public class RobotContainer {
 }
 ```
 
-כיוון ש-`SwerveSubsystem` ו-`VisionSubsystem` הן `SubsystemBase` (וגם `StateMachineBase` היא
-כזאת), ה-`CommandScheduler` של WPILib כבר קורא ל-`periodic()` שלהן בכל לולאה אוטומטית ברגע שהן
+כיוון ש-`SwerveSubsystem` ו-`VisionSubsystem` הן `SubsystemBase`, ה-`CommandScheduler` של WPILib כבר קורא ל-`periodic()` שלהן בכל לולאה אוטומטית ברגע שהן
 נבנות - אין צריך לקרוא ל-`Swerve.get().periodic()`/`Vision.get().periodic()` בעצמכם מתוך
 `Robot.robotPeriodic()`; זאת בדיוק הסיבה שה-`periodic()` של כל תת-מערכת למעלה קורא למודול שהיא
 מחזיקה.

@@ -169,8 +169,7 @@ public class RobotContainer {
 }
 ```
 
-Because `SwerveSubsystem` and `VisionSubsystem` are `SubsystemBase`s (a `StateMachineBase` is one
-too), WPILib's `CommandScheduler` already calls their `periodic()` every loop automatically once
+Because `SwerveSubsystem` and `VisionSubsystem` are `SubsystemBase`s, WPILib's `CommandScheduler` already calls their `periodic()` every loop automatically once
 they're constructed — you don't need to call `Swerve.get().periodic()`/`Vision.get().periodic()`
 from `Robot.robotPeriodic()` yourself; that's exactly why each subsystem's own `periodic()` above
 calls into the module it owns.
