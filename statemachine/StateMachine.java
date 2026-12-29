@@ -2,6 +2,7 @@ package frc.lib.NinjasLib.statemachine;
 
 import edu.wpi.first.units.measure.Time;
 import edu.wpi.first.wpilibj2.command.Command;
+import edu.wpi.first.wpilibj2.command.SubsystemBase;
 import frc.lib.NinjasLib.commands.StateEndCommand;
 
 import java.util.Arrays;
@@ -13,12 +14,12 @@ import java.util.function.BooleanSupplier;
  * through the static methods of this class: nothing to create, register or implement.
  * <p>
  * The states are the values of one enum. The machine is created by the first call that names a state, and
- * starts in the first value of the enum. Typically every subsystem adds its edges and state commands in its
- * constructor:
+ * starts in the first value of the enum. The edges are defined in one place, usually {@code RobotContainer}:
  * <pre>{@code
  * StateMachine.addEdge(States.IDLE, States.INTAKE);
- * StateMachine.addStateCommand(States.INTAKE, collect());
  * }</pre>
+ * What happens in each state is defined by the subsystems, which extend {@link StateSubsystem}.
+ * <p>
  * Methods that don't name a state throw {@link IllegalStateException} before the machine was created.
  */
 public final class StateMachine {
@@ -70,33 +71,33 @@ public final class StateMachine {
     }
 
     /** What the hardware does in the state. Several commands of one state run in parallel. */
-    public static <S extends Enum<S>> void addStateCommand(S state, Command command) {
-        machine(state).addStateCommand(state, command);
+    public static <S extends Enum<S>> void addStateCommand(SubsystemBase subsystem, S state, Command command) {
+        machine(state).addStateCommand(subsystem, state, command);
     }
 
     /** How to know the state was reached. All the conditions of a state must be true. */
-    public static <S extends Enum<S>> void addAtState(S state, BooleanSupplier condition) {
-        machine(state).addAtState(state, condition);
+    public static <S extends Enum<S>> void addAtState(SubsystemBase subsystem, S state, BooleanSupplier condition) {
+        machine(state).addAtState(subsystem, state, condition);
     }
 
     /** A state command that runs once; the state is reached when it finishes. */
-    public static <S extends Enum<S>> void addStateAction(S state, Command command) {
-        machine(state).addStateAction(state, command);
+    public static <S extends Enum<S>> void addStateAction(SubsystemBase subsystem, S state, Command command) {
+        machine(state).addStateAction(subsystem, state, command);
     }
 
     /** Goes to nextState once the condition is true, while in state. */
-    public static <S extends Enum<S>> void addStateEnd(S state, BooleanSupplier condition, S nextState) {
-        machine(state).addStateEnd(state, condition, nextState);
+    public static <S extends Enum<S>> void addStateEnd(SubsystemBase subsystem, S state, BooleanSupplier condition, S nextState) {
+        machine(state).addStateEnd(subsystem, state, condition, nextState);
     }
 
     /** Goes to nextState after being in state for the given time. */
-    public static <S extends Enum<S>> void addStateEnd(S state, Time time, S nextState) {
-        machine(state).addStateEnd(state, time, nextState);
+    public static <S extends Enum<S>> void addStateEnd(SubsystemBase subsystem, S state, Time time, S nextState) {
+        machine(state).addStateEnd(subsystem, state, time, nextState);
     }
 
     /** Goes to nextState once the wait command finishes, while in state. */
-    public static <S extends Enum<S>> void addStateEnd(S state, StateEndCommand waitCommand, S nextState) {
-        machine(state).addStateEnd(state, waitCommand, nextState);
+    public static <S extends Enum<S>> void addStateEnd(SubsystemBase subsystem, S state, StateEndCommand waitCommand, S nextState) {
+        machine(state).addStateEnd(subsystem, state, waitCommand, nextState);
     }
 
     /** Starts a transition, if there is an edge to the state and no transition is in progress. */
