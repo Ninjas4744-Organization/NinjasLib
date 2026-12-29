@@ -32,31 +32,13 @@ import first.lib.NinjasLib.testutil.SimSupport;
 class StateMachineBaseTest {
     enum S { A, B, C, D, E }
 
-    /**
-     * {@code define()} runs inside {@link StateMachineBase}'s constructor, before a subclass's own
-     * fields are set, so the definition can't come from an instance field. It is handed over in a
-     * static field just before construction instead.
-     */
-    static class TestMachine extends StateMachineBase<S> {
-        private static Consumer<TestMachine> definition;
-
-        private TestMachine(S start) {
-            super(S.class, start, "Test");
-        }
-
-        static TestMachine build(S start, Consumer<TestMachine> definition) {
-            TestMachine.definition = definition;
-            try {
-                return new TestMachine(start);
-            } finally {
-                TestMachine.definition = null;
-            }
-        }
-
-        @Override
-        protected void define() {
-            definition.accept(this);
-        }
+    /** A new state machine in the given state, after applying the definition to it. */
+    private static StateMachineBase<S> build(S start, Consumer<StateMachineBase<S>> definition) {
+        StateMachineBase.resetInstance();
+        StateMachineBase<S> machine = StateMachineBase.getInstance(S.class);
+        machine.assumeState(start);
+        definition.accept(machine);
+        return machine;
     }
 
     /** A switch a test flips to let a state be reached or a state end finish. */
@@ -80,14 +62,14 @@ class StateMachineBaseTest {
     }
 
     /** Runs the scheduler until the machine isn't transitioning (at most 10 loops). */
-    private static void settle(TestMachine machine) {
+    private static void settle(StateMachineBase<S> machine) {
         for (int i = 0; i < 10 && machine.isTransitioning(); i++)
             SimSupport.runScheduler();
     }
 
     @Test
     void startsInTheStartingState() {
-        TestMachine machine = TestMachine.build(S.C, m -> m.addEdge(S.C, S.D));
+        StateMachineBase<S> machine = build(S.C, m -> m.addEdge(S.C, S.D));
 
         assertEquals(S.C, machine.getCurrentState());
         assertFalse(machine.isTransitioning());
@@ -101,12 +83,12 @@ class StateMachineBaseTest {
         private final Gate gate = new Gate();
         private int bRuns = 0;
         private Command bCommand;
-        private TestMachine machine;
+        private StateMachineBase<S> machine;
 
         @BeforeEach
         void build() {
             bCommand = Commands.run(() -> bRuns++);
-            machine = TestMachine.build(S.A, m -> {
+            machine = build(S.A, m -> {
                 m.addEdge(S.A, S.B);
                 m.addEdge(S.A, S.C);
                 m.addEdge(S.B, S.C);
@@ -233,8 +215,8 @@ class StateMachineBaseTest {
         private int firstRuns = 0;
         private int secondRuns = 0;
 
-        private TestMachine machine() {
-            return TestMachine.build(S.A, m -> {
+        private StateMachineBase<S> machine() {
+            return build(S.A, m -> {
                 m.addEdge(S.A, S.B);
                 m.addStateCommand(S.B, Commands.run(() -> firstRuns++));
                 m.addStateCommand(S.B, Commands.run(() -> secondRuns++));
@@ -245,7 +227,7 @@ class StateMachineBaseTest {
 
         @Test
         void allCommandsRunAndAllConditionsAreNeeded() {
-            TestMachine machine = machine();
+            StateMachineBase<S> machine = machine();
             machine.changeState(S.B);
             first.open = true;
             SimSupport.runScheduler(3);
@@ -260,7 +242,7 @@ class StateMachineBaseTest {
 
         @Test
         void anActionStateIsReachedWhenItsCommandFinishes() {
-            TestMachine machine = TestMachine.build(S.A, m -> {
+            StateMachineBase<S> machine = build(S.A, m -> {
                 m.addEdge(S.A, S.B);
                 m.addStateAction(S.B, first.command());
             });
@@ -281,7 +263,7 @@ class StateMachineBaseTest {
         @Test
         void conditionEndMovesToTheNextState() {
             Gate arrival = new Gate();
-            TestMachine machine = TestMachine.build(S.A, m -> {
+            StateMachineBase<S> machine = build(S.A, m -> {
                 m.addEdge(S.A, S.B);
                 m.addEdge(S.B, S.C);
                 m.addAtState(S.C, () -> arrival.open);
@@ -307,7 +289,7 @@ class StateMachineBaseTest {
 
         @Test
         void timeEndMovesAfterItsTime() {
-            TestMachine machine = TestMachine.build(S.A, m -> {
+            StateMachineBase<S> machine = build(S.A, m -> {
                 m.addEdge(S.A, S.B);
                 m.addEdge(S.B, S.C);
                 m.addStateEnd(S.B, Units.Seconds.of(1), S.C);
@@ -334,7 +316,7 @@ class StateMachineBaseTest {
 
         @Test
         void stateEndCommandStaysFinishedUntilTheMachineSeesIt() {
-            TestMachine machine = TestMachine.build(S.A, m -> {
+            StateMachineBase<S> machine = build(S.A, m -> {
                 m.addEdge(S.A, S.B);
                 m.addEdge(S.B, S.C);
                 m.addStateEnd(S.B, new StateEndCommand(endGate.command()), S.C);
@@ -351,7 +333,7 @@ class StateMachineBaseTest {
 
         @Test
         void endIsIgnoredWithoutAnEdgeToItsNextState() {
-            TestMachine machine = TestMachine.build(S.A, m -> {
+            StateMachineBase<S> machine = build(S.A, m -> {
                 m.addEdge(S.A, S.B);
                 m.addStateEnd(S.B, () -> endGate.open, S.D); // no B -> D edge
             });
@@ -368,7 +350,7 @@ class StateMachineBaseTest {
         @Test
         void endsAreCancelledWhenTheStateIsLeft() {
             StateEndCommand end = new StateEndCommand(endGate.command());
-            TestMachine machine = TestMachine.build(S.A, m -> {
+            StateMachineBase<S> machine = build(S.A, m -> {
                 m.addEdge(S.A, S.B);
                 m.addEdge(S.B, S.C);
                 m.addEdge(S.B, S.D);
@@ -391,7 +373,7 @@ class StateMachineBaseTest {
         void forceStateStartsTheNewStatesEnds() {
             // a StateEndCommand only progresses while scheduled (a plain condition is polled either way)
             StateEndCommand end = new StateEndCommand(endGate.command());
-            TestMachine machine = TestMachine.build(S.A, m -> {
+            StateMachineBase<S> machine = build(S.A, m -> {
                 m.addEdge(S.D, S.E);
                 m.addStateEnd(S.D, end, S.E);
             });
@@ -406,7 +388,7 @@ class StateMachineBaseTest {
 
         @Test
         void anEndWithoutAnEdgeDoesNotBlockAnotherEnd() {
-            TestMachine machine = TestMachine.build(S.A, m -> {
+            StateMachineBase<S> machine = build(S.A, m -> {
                 m.addEdge(S.A, S.B);
                 m.addEdge(S.B, S.C);
                 m.addStateEnd(S.B, () -> endGate.open, S.D); // no B -> D edge
@@ -427,8 +409,8 @@ class StateMachineBaseTest {
     class StateCommands {
         private int counter = 0;
 
-        private TestMachine machine(S start) {
-            return TestMachine.build(start, m -> {
+        private StateMachineBase<S> machine(S start) {
+            return build(start, m -> {
                 m.addEdge(S.A, S.B);
                 m.addEdge(S.B, S.C);
                 m.addEdge(S.C, S.B);
@@ -438,7 +420,7 @@ class StateMachineBaseTest {
 
         @Test
         void runsWhileInItsState() {
-            TestMachine machine = machine(S.A);
+            StateMachineBase<S> machine = machine(S.A);
             SimSupport.runScheduler(3);
             assertEquals(0, counter, "not in B yet");
 
@@ -461,7 +443,7 @@ class StateMachineBaseTest {
 
         @Test
         void forceStateStartsTheStateCommand() {
-            TestMachine machine = machine(S.A);
+            StateMachineBase<S> machine = machine(S.A);
             machine.forceState(S.B);
             SimSupport.runScheduler(3);
 
@@ -484,12 +466,12 @@ class StateMachineBaseTest {
     @Nested
     class Paths {
         private final Gate firstHop = new Gate();
-        private TestMachine machine;
+        private StateMachineBase<S> machine;
 
         @BeforeEach
         void build() {
             // A -> B -> C -> D is longer than A -> E -> D
-            machine = TestMachine.build(S.A, m -> {
+            machine = build(S.A, m -> {
                 m.addEdge(S.A, S.B);
                 m.addEdge(S.B, S.C);
                 m.addEdge(S.C, S.D);
@@ -566,13 +548,13 @@ class StateMachineBaseTest {
     class Definition {
         @Test
         void selfEdgesAreIgnored() {
-            TestMachine machine = TestMachine.build(S.A, m -> m.addEdge(S.A, S.A));
+            StateMachineBase<S> machine = build(S.A, m -> m.addEdge(S.A, S.A));
             assertFalse(machine.canTransitionTo(S.A, S.A));
         }
 
         @Test
         void listEdgesConnectEveryPair() {
-            TestMachine machine = TestMachine.build(S.A, m -> m.addEdge(List.of(S.A, S.B), List.of(S.C, S.D)));
+            StateMachineBase<S> machine = build(S.A, m -> m.addEdge(List.of(S.A, S.B), List.of(S.C, S.D)));
 
             for (S from : List.of(S.A, S.B))
                 for (S to : List.of(S.C, S.D))
@@ -582,7 +564,7 @@ class StateMachineBaseTest {
 
         @Test
         void listEdgesSkipSelfEdges() {
-            TestMachine machine = TestMachine.build(S.A, m -> m.addEdge(List.of(S.A, S.B), S.A));
+            StateMachineBase<S> machine = build(S.A, m -> m.addEdge(List.of(S.A, S.B), S.A));
 
             assertTrue(machine.canTransitionTo(S.B, S.A));
             assertFalse(machine.canTransitionTo(S.A, S.A));
@@ -590,7 +572,7 @@ class StateMachineBaseTest {
 
         @Test
         void omniEdgeComesFromEveryOtherState() {
-            TestMachine machine = TestMachine.build(S.A, m -> m.addOmniEdge(S.E));
+            StateMachineBase<S> machine = build(S.A, m -> m.addOmniEdge(S.E));
 
             for (S state : S.values())
                 assertEquals(state != S.E, machine.canTransitionTo(state, S.E), state + " -> E");
@@ -599,11 +581,11 @@ class StateMachineBaseTest {
 
     @Nested
     class CommandFactories {
-        private TestMachine machine;
+        private StateMachineBase<S> machine;
 
         @BeforeEach
         void build() {
-            machine = TestMachine.build(S.A, m -> {
+            machine = build(S.A, m -> {
                 m.addEdge(S.A, S.B);
                 m.addEdge(S.B, S.C);
                 m.addAtState(S.B, () -> false);
