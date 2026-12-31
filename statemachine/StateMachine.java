@@ -5,7 +5,6 @@ import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.SubsystemBase;
 import frc.lib.NinjasLib.commands.StateEndCommand;
 
-import java.util.Arrays;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 
@@ -141,13 +140,13 @@ public final class StateMachine {
     }
 
     /** The current state. While transitioning, the state being left. */
-    public static <S extends Enum<S>> S getCurrentState() {
-        return StateMachine.<S>machine().getCurrentState();
+    public static <S extends Enum<S>> S getCurrentState(Class<S> states) {
+        return StateMachineBase.existing(states).getCurrentState();
     }
 
     /** The state being entered, or null. */
-    public static <S extends Enum<S>> S getTargetState() {
-        return StateMachine.<S>machine().getTargetState();
+    public static <S extends Enum<S>> S getTargetState(Class<S> states) {
+        return StateMachineBase.existing(states).getTargetState();
     }
 
     /** Whether a transition is in progress. */
@@ -158,7 +157,9 @@ public final class StateMachine {
     /** Whether the current state is one of these. */
     @SafeVarargs
     public static <S extends Enum<S>> boolean isInStates(S... states) {
-        return Arrays.asList(states).contains(getCurrentState());
+        return states.length == 0
+            ? machine().isInStates()
+            : StateMachineBase.existing(states[0].getDeclaringClass()).isInStates(states);
     }
 
     /** Whether there is an edge from the current state to this one. */
@@ -177,13 +178,13 @@ public final class StateMachine {
     }
 
     /** The last state of the running path, or null. */
-    public static <S extends Enum<S>> S getPathTarget() {
-        return StateMachine.<S>machine().getPathTarget();
+    public static <S extends Enum<S>> S getPathTarget(Class<S> states) {
+        return StateMachineBase.existing(states).getPathTarget();
     }
 
     /** The remaining steps of the running path, or null. */
-    public static <S extends Enum<S>> List<S> getCurrentPath() {
-        return StateMachine.<S>machine().getCurrentPath();
+    public static <S extends Enum<S>> List<S> getCurrentPath(Class<S> states) {
+        return StateMachineBase.existing(states).getCurrentPath();
     }
 
     /** Prints every state and its edges. */

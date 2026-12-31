@@ -93,6 +93,16 @@ class StateMachineBase<StateEnum extends Enum<StateEnum>> extends SubsystemBase 
         return (StateMachineBase<S>) instance;
     }
 
+    /** Returns the existing machine only if it uses the requested enum. */
+    static <S extends Enum<S>> StateMachineBase<S> existing(Class<S> states) {
+        if (instance == null)
+            throw new IllegalStateException("No state was added to the state machine yet");
+        if (instance.stateEnumClass != states)
+            throw new IllegalStateException("The state machine was created with "
+                + instance.stateEnumClass.getSimpleName() + ", not " + states.getSimpleName());
+        return getInstance(states);
+    }
+
     /** For tests of the library only: the next {@link #getInstance} creates a new state machine. */
     static void resetInstance() {
         instance = null;
